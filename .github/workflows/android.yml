@@ -122,11 +122,11 @@ jobs:
         with:
           name: runner-release-apk
 
-      - uses: r0adkll/upload-google-play@v1.1.3
+      - uses: r0adkll/upload-google-play@v1.1.5
         if: steps.sa.outputs.ok == 'true'
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: io.github.hamaraman.runner
           releaseFiles: bundle/release/app-release.aab
-          track: alpha
+          tracks: alpha
           status: draft

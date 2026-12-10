@@ -20,6 +20,8 @@ import com.google.android.play.core.appupdate.AppUpdateManagerFactory
 import com.google.android.play.core.appupdate.AppUpdateOptions
 import com.google.android.play.core.install.model.AppUpdateType
 import com.google.android.play.core.install.model.UpdateAvailability
+import com.runner.app.tracking.TrackingState
+import com.runner.app.tracking.TrackingStatus
 import com.runner.core.isNewerVersion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -46,6 +48,8 @@ fun UpdateCheck() {
     val playLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {}
     LaunchedEffect(Unit) {
         if (context.installedFromPlay()) {
+            // 즉시 업데이트는 프로세스를 재시작해 러닝 기록 서비스를 끊는다. 러닝 중이면 다음 실행 때 확인한다
+            if (TrackingState.state.value.status != TrackingStatus.IDLE) return@LaunchedEffect
             // Play 설치본의 판단 기준은 Play뿐이다. GitHub 릴리스는 Play 출시보다 앞서므로 안내하면 받을 수 없는 스토어 화면으로 보내게 된다
             runCatching {
                 val manager = AppUpdateManagerFactory.create(context)

@@ -18,8 +18,8 @@ android {
         applicationId = "io.github.hamaraman.runner"
         minSdk = 26
         targetSdk = 36
-        versionCode = 34
-        versionName = "1.0.0"
+        versionCode = 35
+        versionName = "1.0.1"
         // 네이버 지도 Client ID는 local.properties의 naverMapClientId (커밋 금지). 없으면 지도만 인증 실패로 안 뜬다.
         manifestPlaceholders["naverMapClientId"] = localProps.getProperty("naverMapClientId", "")
         // AdMob App ID는 local.properties의 admobAppId. 없으면 구글 공식 테스트 ID로 동작한다.

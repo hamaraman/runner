@@ -97,25 +97,21 @@ fun PlanScreen(raceId: String?, ad: NativeAd? = null) {
 
     val current = plan
     if (current == null || forceForm) {
-        // 훈련 일정이 없을 때는 광고를 아래에 고정
-        Column {
-            Box(Modifier.weight(1f)) {
-                PlanForm(
-                    raceId = raceId,
-                    hasExisting = current != null,
-                    onCancel = { forceForm = false },
-                    onCreated = { forceForm = false },
-                )
-            }
-            if (ad != null) NativeAdCard(ad, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-        }
+        // 광고는 폼 맨 끝에 (화면 아래 고정은 탭 바와 붙어 오클릭 위험)
+        PlanForm(
+            raceId = raceId,
+            hasExisting = current != null,
+            ad = ad,
+            onCancel = { forceForm = false },
+            onCreated = { forceForm = false },
+        )
     } else {
         PlanView(current, ad, onNewPlan = { forceForm = true })
     }
 }
 
 @Composable
-private fun PlanForm(raceId: String?, hasExisting: Boolean, onCancel: () -> Unit, onCreated: () -> Unit) {
+private fun PlanForm(raceId: String?, hasExisting: Boolean, ad: NativeAd?, onCancel: () -> Unit, onCreated: () -> Unit) {
     val context = LocalContext.current
     val container = rememberContainer()
     val race = remember(raceId) { container.races.value.firstOrNull { it.id == raceId } }
@@ -197,7 +193,8 @@ private fun PlanForm(raceId: String?, hasExisting: Boolean, onCancel: () -> Unit
         if (hasExisting) {
             OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text("기존 계획 유지") }
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(24.dp)) // 버튼과 광고 사이 간격
+        if (ad != null) NativeAdCard(ad)
     }
 }
 

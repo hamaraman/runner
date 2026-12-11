@@ -40,7 +40,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: runner-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: app/build/outputs/apk/*/debug/*.apk
 
       # 태그 릴리스만 실 광고 ID + 서명 키로 릴리스 빌드. 시크릿이 없으면 서명 안 된 APK 대신 실패시킨다.
       - name: Build signed release APK
@@ -52,6 +52,9 @@ jobs:
           KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
           ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
           ADMOB_NATIVE_ID: ${{ secrets.ADMOB_NATIVE_ID }}
+          # 지도 없는 앱(nomap)용 AdMob ID. 선택 — 없으면 nomap은 테스트 광고로 빌드된다.
+          ADMOB_APP_ID_NOMAP: ${{ secrets.ADMOB_APP_ID_NOMAP }}
+          ADMOB_NATIVE_ID_NOMAP: ${{ secrets.ADMOB_NATIVE_ID_NOMAP }}
         run: |
           for v in KEYSTORE_BASE64 STORE_PASSWORD KEY_ALIAS KEY_PASSWORD ADMOB_APP_ID ADMOB_NATIVE_ID; do
             [ -n "${!v}" ] || { echo "::error::secret for $v is missing"; exit 1; }
@@ -64,6 +67,9 @@ jobs:
             echo "releaseKeyPassword=$KEY_PASSWORD"
             echo "admobAppId=$ADMOB_APP_ID"
             echo "admobNativeId=$ADMOB_NATIVE_ID"
+            [ -n "$ADMOB_APP_ID_NOMAP" ] && echo "admobAppIdNomap=$ADMOB_APP_ID_NOMAP"
+            [ -n "$ADMOB_NATIVE_ID_NOMAP" ] && echo "admobNativeIdNomap=$ADMOB_NATIVE_ID_NOMAP"
+            true
           } >> local.properties
           ./gradlew :app:assembleRelease :app:bundleRelease --no-daemon
 
@@ -73,8 +79,8 @@ jobs:
         with:
           name: runner-release-apk
           path: |
-            app/build/outputs/apk/release/app-release.apk
-            app/build/outputs/bundle/release/app-release.aab
+            app/build/outputs/apk/*/release/*.apk
+            app/build/outputs/bundle/*Release/*.aab
 
   release:
     needs: build
@@ -92,15 +98,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          apk="runner-${GITHUB_REF_NAME#v}.apk"
-          aab="runner-${GITHUB_REF_NAME#v}.aab" # Play 스토어 업로드용
-          mv apk/release/app-release.apk "$apk"
-          mv bundle/release/app-release.aab "$aab"
+          v="${GITHUB_REF_NAME#v}"
+          apk="runner-$v.apk"
+          aab="runner-$v.aab" # Play 스토어 업로드용
+          mv apk/full/release/app-full-release.apk "$apk"
+          mv bundle/fullRelease/app-full-release.aab "$aab"
+          # 지도 없는 버전 (별도 앱)
+          mv apk/nomap/release/app-nomap-release.apk "runner-lite-$v.apk"
+          mv bundle/nomapRelease/app-nomap-release.aab "runner-lite-$v.aab"
           # 주석 태그(git tag -a)의 메시지를 변경사항으로 쓴다. 가벼운 태그면 비워 둔다.
           sha=$(gh api "repos/$GH_REPO/git/ref/tags/$GITHUB_REF_NAME" --jq 'select(.object.type == "tag") | .object.sha')
           changes=""
           [ -n "$sha" ] && changes="$(gh api "repos/$GH_REPO/git/tags/$sha" --jq .message)"$'\n\n'
-          gh release create "$GITHUB_REF_NAME" "$apk" "$aab" \
+          gh release create "$GITHUB_REF_NAME" "$apk" "$aab" "runner-lite-$v.apk" "runner-lite-$v.aab" \
             --title "러너 $GITHUB_REF_NAME" \
             --notes "${changes}안드로이드 8.0 이상 폰에서 APK를 받아 설치하세요 (출처를 알 수 없는 앱 허용 필요). 피드백은 https://github.com/$GITHUB_REPOSITORY/issues 에 남겨주세요." \
             --generate-notes
@@ -127,6 +137,16 @@ jobs:
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: io.github.hamaraman.runner
-          releaseFiles: bundle/release/app-release.aab
+          releaseFiles: bundle/fullRelease/app-full-release.aab
+          tracks: alpha
+          status: draft
+
+      # 지도 없는 앱. Play Console에서 앱을 만들고 첫 번들을 손으로 올린 뒤, 저장소 변수 PLAY_NOMAP=true 로 켠다.
+      - uses: r0adkll/upload-google-play@v1.1.5
+        if: steps.sa.outputs.ok == 'true' && vars.PLAY_NOMAP == 'true'
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: io.github.hamaraman.runner.nomap
+          releaseFiles: bundle/nomapRelease/app-nomap-release.aab
           tracks: alpha
           status: draft

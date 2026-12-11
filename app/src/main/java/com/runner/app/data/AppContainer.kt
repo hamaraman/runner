@@ -163,6 +163,13 @@ class AppContainer(context: Context) {
         plan.update { runDays.sorted().fold(p) { acc, day -> acc.markRun(day) } }
     }
 
+    /** 기록의 거리를 고친다(걸음 수로 잰 기록 보정). 걸음 수가 있으면 보폭도 다시 맞춰 다음 러닝부터 정확해진다. */
+    fun correctRunDistance(runId: String, actualM: Double) {
+        val run = runs.value.firstOrNull { it.id == runId } ?: return
+        runs.update { list -> list.map { if (it.id == runId) it.copy(distanceM = actualM) else it } }
+        com.runner.core.Stride.calibrate(actualM, run.steps)?.let { s -> coach.update { it.copy(strideM = s) } }
+    }
+
     fun setRunShoe(runId: String, shoeId: String?) =
         runs.update { list -> list.map { if (it.id == runId) it.copy(shoeId = shoeId) else it } }
 

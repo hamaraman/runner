@@ -13,6 +13,8 @@ data class TrackingSnapshot(
     val startedAtMs: Long = 0L,
     val elapsedSec: Long = 0L,
     val distanceM: Double = 0.0,
+    /** 걸음 수 (지도 없는 앱에서 거리 계산용) */
+    val steps: Int = 0,
     val points: List<TrackPoint> = emptyList(),
     /** 아직 첫 GPS 신호를 못 받았으면 true */
     val waitingForGps: Boolean = false,

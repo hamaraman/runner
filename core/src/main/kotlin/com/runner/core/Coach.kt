@@ -16,6 +16,8 @@ data class CoachSettings(
     val intervalSession: Int? = null,
     /** 칼로리 계산용 체중(kg). */
     val weightKg: Int = 65,
+    /** 걸음 수로 거리를 잴 때 쓰는 보폭(m). 지도 없는 앱에서 실제 거리로 보정한다. */
+    val strideM: Double = Stride.DEFAULT_M,
 )
 
 /** 러닝 소모 칼로리 추정. 달리기는 속도와 거의 상관없이 체중(kg) × 거리(km) × 약 1kcal. */

@@ -19,10 +19,11 @@ import java.time.Instant
  * 쓰기만 한다. ponytail: 다른 앱 기록 가져오기는 경로마다 사용자 동의가 따로 필요해 뺐다.
  */
 object HealthSync {
-    val permissions = setOf(
+    // 지도 없는 앱은 경로 권한을 선언하지 않는다(위치 없음)
+    val permissions = setOfNotNull(
         HealthPermission.getWritePermission(ExerciseSessionRecord::class),
         HealthPermission.getWritePermission(DistanceRecord::class),
-        HealthPermission.PERMISSION_WRITE_EXERCISE_ROUTE,
+        HealthPermission.PERMISSION_WRITE_EXERCISE_ROUTE.takeIf { com.runner.app.BuildConfig.HAS_MAP },
     )
 
     /** 이 폰에서 Health Connect를 쓸 수 있나 (Android 9 미만이거나 앱이 없으면 false). */

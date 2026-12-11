@@ -94,17 +94,12 @@ fun ShoesScreen(ad: NativeAd? = null) {
         BackHandler(onBack = close)
         ShoeEditScreen(editing, close)
     } else {
-        // 러닝화가 2개 이하면 광고를 아래에 고정, 3개부터는 목록 중간에 넣는다
-        val pinned = shoes.size <= 2
-        Column {
-            ShoesList(
-                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
-                ad = ad.takeIf { !pinned },
-                onAdd = { adding = true },
-                onEdit = { editing = it },
-            )
-            if (pinned && ad != null) NativeAdCard(ad, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-        }
+        ShoesList(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            ad = ad,
+            onAdd = { adding = true },
+            onEdit = { editing = it },
+        )
     }
 }
 
@@ -121,7 +116,7 @@ private fun ShoesList(modifier: Modifier, ad: NativeAd?, onAdd: () -> Unit, onEd
         SectionTitle("사용 중")
         if (active.isEmpty()) EmptyState("러닝화를 등록하면 달린 거리가 자동으로 쌓여요.")
         // 광고는 전체 러닝화 중 가운데쯤(사용 중 → 보관함 순서로 센다)
-        val adAt = shoes.size / 2
+        val adAt = if (shoes.size <= 2) -1 else shoes.size / 2
         active.forEachIndexed { i, s ->
             if (ad != null && i == adAt) NativeAdCard(ad)
             ShoeCard(s, runs, s.id == current, onSelect = { container.selectShoe(s.id) }) { onEdit(s) }
@@ -137,6 +132,11 @@ private fun ShoesList(modifier: Modifier, ad: NativeAd?, onAdd: () -> Unit, onEd
                 if (ad != null && active.size + i == adAt) NativeAdCard(ad)
                 ShoeCard(s, runs, false, onSelect = null) { onEdit(s) }
             }
+        }
+        // 러닝화가 2개 이하면 광고는 목록 맨 끝에 (추가 버튼과 간격을 둔다)
+        if (ad != null && shoes.size <= 2) {
+            Spacer(Modifier.height(14.dp))
+            NativeAdCard(ad)
         }
     }
 }

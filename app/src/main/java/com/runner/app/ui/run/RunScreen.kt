@@ -282,7 +282,7 @@ fun RunScreen(onOpenRun: (String) -> Unit, onOpenAllRoutes: () -> Unit, onOpenSh
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     SectionTitle("기록")
-                    if (runs.any { it.points.size > 1 }) TextButton(onClick = onOpenAllRoutes) { Text("전체 경로 지도") }
+                    if (com.runner.app.BuildConfig.HAS_MAP && runs.any { it.points.size > 1 }) TextButton(onClick = onOpenAllRoutes) { Text("전체 경로 지도") }
                 }
             }
             if (runs.isEmpty()) {

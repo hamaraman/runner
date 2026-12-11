@@ -20,11 +20,26 @@ android {
         targetSdk = 36
         versionCode = 36
         versionName = "1.0.2"
-        // 네이버 지도 Client ID는 local.properties의 naverMapClientId (커밋 금지). 없으면 지도만 인증 실패로 안 뜬다.
-        manifestPlaceholders["naverMapClientId"] = localProps.getProperty("naverMapClientId", "")
-        // AdMob App ID는 local.properties의 admobAppId. 없으면 구글 공식 테스트 ID로 동작한다.
-        manifestPlaceholders["admobAppId"] = localProps.getProperty("admobAppId", "ca-app-pub-3940256099942544~3347511713")
         resValue("string", "admob_native_id", "ca-app-pub-3940256099942544/2247696110")
+    }
+
+    // full = 정식 앱(네이버 지도). nomap = 지도 없는 별도 앱(군 복무자 등 지도 앱 제한 환경). GPS 기록은 둘 다 그대로.
+    // AdMob ID는 앱마다 따로: full은 admobAppId/admobNativeId, nomap은 admobAppIdNomap/admobNativeIdNomap. 없으면 테스트 ID.
+    flavorDimensions += "map"
+    productFlavors {
+        create("full") {
+            dimension = "map"
+            buildConfigField("boolean", "HAS_MAP", "true")
+            // 네이버 지도 Client ID는 local.properties의 naverMapClientId (커밋 금지). 없으면 지도만 인증 실패로 안 뜬다.
+            manifestPlaceholders["naverMapClientId"] = localProps.getProperty("naverMapClientId", "")
+            manifestPlaceholders["admobAppId"] = localProps.getProperty("admobAppId", "ca-app-pub-3940256099942544~3347511713")
+        }
+        create("nomap") {
+            dimension = "map"
+            applicationIdSuffix = ".nomap"
+            buildConfigField("boolean", "HAS_MAP", "false")
+            manifestPlaceholders["admobAppId"] = localProps.getProperty("admobAppIdNomap", "ca-app-pub-3940256099942544~3347511713")
+        }
     }
 
     // 서명 키는 local.properties의 releaseStoreFile 등 (커밋 금지). 없으면 unsigned로 빌드된다.
@@ -49,8 +64,6 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             // 네이티브 라이브러리(libnavermap.so) 크래시를 Play Console에서 읽을 수 있게 심볼을 함께 올린다
             ndk { debugSymbolLevel = "SYMBOL_TABLE" }
-            // 실 네이티브 광고 ID는 릴리스에서만 (local.properties의 admobNativeId). 디버그는 테스트 광고 — 내 광고 클릭으로 계정 정지 방지.
-            localProps.getProperty("admobNativeId")?.let { resValue("string", "admob_native_id", it) }
         }
     }
     compileOptions {
@@ -59,6 +72,15 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
+    }
+}
+
+// 실 네이티브 광고 ID는 릴리스에서만. 디버그는 테스트 광고 — 내 광고 클릭으로 계정 정지 방지.
+androidComponents {
+    onVariants(selector().withBuildType("release")) { v ->
+        val key = if (v.flavorName == "nomap") "admobNativeIdNomap" else "admobNativeId"
+        localProps.getProperty(key)?.let { v.resValues.put(v.makeResValueKey("string", "admob_native_id"), com.android.build.api.variant.ResValue(it)) }
     }
 }
 
@@ -82,7 +104,7 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     implementation(libs.play.services.location)
-    implementation(libs.naver.map)
+    "fullImplementation"(libs.naver.map)
     implementation(libs.play.services.ads)
     implementation(libs.ump)
     implementation(libs.health.connect)

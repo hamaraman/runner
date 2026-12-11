@@ -39,6 +39,7 @@ object GuideSteps {
             }
             WorkoutType.INTERVAL -> {
                 val (fastM, jogM, reps) = when (plan.goal) {
+                    RaceDistance.THREE_K -> Triple(400.0, 200.0, 6)
                     RaceDistance.FIVE_K, RaceDistance.TEN_K -> Triple(400.0, 200.0, 8)
                     RaceDistance.HALF, RaceDistance.FULL -> Triple(1000.0, 400.0, 5)
                 }

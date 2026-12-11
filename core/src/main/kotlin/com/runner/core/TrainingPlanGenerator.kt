@@ -48,7 +48,7 @@ object TrainingPlanGenerator {
 
         val taperWeeks = min(
             when (input.goal) {
-                RaceDistance.FIVE_K, RaceDistance.TEN_K -> 0
+                RaceDistance.THREE_K, RaceDistance.FIVE_K, RaceDistance.TEN_K -> 0
                 RaceDistance.HALF -> 1
                 RaceDistance.FULL -> 2
             },
@@ -99,6 +99,7 @@ object TrainingPlanGenerator {
     }
 
     fun peakWeeklyKm(goal: RaceDistance): Double = when (goal) {
+        RaceDistance.THREE_K -> 20.0
         RaceDistance.FIVE_K -> 30.0
         RaceDistance.TEN_K -> 40.0
         RaceDistance.HALF -> 50.0
@@ -106,6 +107,7 @@ object TrainingPlanGenerator {
     }
 
     private fun longRunCapKm(goal: RaceDistance): Double = when (goal) {
+        RaceDistance.THREE_K -> 6.0
         RaceDistance.FIVE_K -> 10.0
         RaceDistance.TEN_K -> 14.0
         RaceDistance.HALF -> 19.0
@@ -197,6 +199,7 @@ object TrainingPlanGenerator {
 
     private fun intervalDesc(goal: RaceDistance, z: PaceZones?): String {
         val set = when (goal) {
+            RaceDistance.THREE_K -> "400m × 6 (사이 200m 조깅)"
             RaceDistance.FIVE_K, RaceDistance.TEN_K -> "400m × 8 (사이 200m 조깅)"
             RaceDistance.HALF, RaceDistance.FULL -> "1km × 5 (사이 400m 조깅)"
         }

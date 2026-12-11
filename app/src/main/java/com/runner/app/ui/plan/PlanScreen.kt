@@ -67,6 +67,7 @@ import com.runner.app.ui.dDay
 import com.runner.app.ui.epochDay
 import com.runner.app.ui.rememberContainer
 import com.runner.app.ui.theme.WorkoutColors
+import com.runner.core.FitnessTest
 import com.runner.core.Pace
 import com.runner.core.RaceDistance
 import com.google.android.gms.ads.nativead.NativeAd
@@ -116,7 +117,11 @@ private fun PlanForm(raceId: String?, hasExisting: Boolean, ad: NativeAd?, onCan
     val container = rememberContainer()
     val race = remember(raceId) { container.races.value.firstOrNull { it.id == raceId } }
 
-    var goal by rememberSaveable { mutableStateOf(race?.distance ?: RaceDistance.TEN_K) }
+    // 지도 없는 앱(군 복무자용): 체력검정 3km가 기본. 대회 대신 '체력검정 날짜'
+    val military = !com.runner.app.BuildConfig.HAS_MAP
+    val goals = if (military) listOf(RaceDistance.THREE_K, RaceDistance.FIVE_K, RaceDistance.TEN_K) else RaceDistance.entries - RaceDistance.THREE_K
+    var goal by rememberSaveable { mutableStateOf(race?.distance ?: if (military) RaceDistance.THREE_K else RaceDistance.TEN_K) }
+    var grade by rememberSaveable { mutableStateOf(if (military) 1 else -1) } // FitnessTest.grades 인덱스. -1 = 없음
     var raceName by rememberSaveable { mutableStateOf(race?.name.orEmpty()) }
     var raceDay by rememberSaveable { mutableStateOf(race?.dateEpochDay ?: LocalDate.now().plusWeeks(10).toEpochDay()) }
     var weeklyKm by rememberSaveable { mutableStateOf("15") }
@@ -129,16 +134,25 @@ private fun PlanForm(raceId: String?, hasExisting: Boolean, ad: NativeAd?, onCan
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text("훈련 계획 만들기", style = MaterialTheme.typography.headlineSmall)
-        Text("목표 대회와 지금 체력에 맞춰 주차별 훈련표를 만들어요.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(if (military) "체력검정 목표 등급과 지금 체력에 맞춰 주차별 훈련표를 만들어요." else "목표 대회와 지금 체력에 맞춰 주차별 훈련표를 만들어요.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         SectionTitle("목표 거리")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            RaceDistance.entries.forEach { d ->
-                FilterChip(selected = goal == d, onClick = { goal = d }, label = { Text(d.label) })
+            goals.forEach { d ->
+                FilterChip(selected = goal == d, onClick = { goal = d }, label = { Text(if (military && d == RaceDistance.THREE_K) "체력검정 3km" else d.label) })
             }
         }
-        TextInput("대회 이름 (선택)", raceName, { raceName = it }, placeholder = "예: 가을 하프마라톤")
-        DateField("대회 날짜", epochDay(raceDay), { raceDay = it.toEpochDay() })
+        if (military && goal == RaceDistance.THREE_K) {
+            SectionTitle("목표 등급")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FitnessTest.grades.forEachIndexed { i, g ->
+                    FilterChip(selected = grade == i, onClick = { grade = i }, label = { Text("${g.label} ${Pace.formatDuration(g.sec)}") })
+                }
+            }
+            Text("만 25세 이하 남성 기준이에요. 부대 기준과 다르면 아래 '최근 기록'에 실제 기록을 넣어 주세요.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (!military) TextInput("대회 이름 (선택)", raceName, { raceName = it }, placeholder = "예: 가을 하프마라톤")
+        DateField(if (military) "체력검정 날짜" else "대회 날짜", epochDay(raceDay), { raceDay = it.toEpochDay() })
         NumberField("요즘 주간 러닝 거리", weeklyKm, { weeklyKm = it }, suffix = "km")
 
         SectionTitle("주 몇 회 달릴 수 있나요?")
@@ -148,7 +162,7 @@ private fun PlanForm(raceId: String?, hasExisting: Boolean, ad: NativeAd?, onCan
 
         SectionTitle("최근 기록 (선택 · 목표 페이스 계산용)")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            RaceDistance.entries.forEach { d ->
+            goals.forEach { d ->
                 FilterChip(
                     selected = recentDist == d,
                     onClick = { recentDist = if (recentDist == d) null else d },
@@ -169,6 +183,9 @@ private fun PlanForm(raceId: String?, hasExisting: Boolean, ad: NativeAd?, onCan
                         return@create
                     }
                     Pace.zones(d.km, sec, goal)
+                } ?: FitnessTest.grades.getOrNull(grade)?.takeIf { military && goal == RaceDistance.THREE_K }?.let {
+                    // 기록이 없으면 목표 등급 시간을 3km 기록으로 보고 페이스를 잡는다
+                    Pace.zones(3.0, it.sec, goal)
                 }
                 try {
                     val newPlan = TrainingPlanGenerator.generate(
@@ -178,7 +195,7 @@ private fun PlanForm(raceId: String?, hasExisting: Boolean, ad: NativeAd?, onCan
                             today = LocalDate.now(),
                             currentWeeklyKm = weeklyKm.toDoubleOrNull() ?: 0.0,
                             runsPerWeek = runs,
-                            raceName = raceName.trim(),
+                            raceName = if (military) "체력검정" else raceName.trim(),
                             zones = zones,
                         ),
                     )
@@ -224,7 +241,7 @@ private fun PlanView(plan: TrainingPlan, ad: NativeAd?, onNewPlan: () -> Unit) {
             val raceDate = epochDay(plan.raceDateEpochDay)
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                 Column(Modifier.padding(20.dp).fillMaxWidth()) {
-                    Text("목표 대회", style = Eyebrow, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(if (com.runner.app.BuildConfig.HAS_MAP) "목표 대회" else "목표", style = Eyebrow, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(verticalAlignment = Alignment.Bottom) {
                         Column(Modifier.weight(1f)) {
                             Text(plan.raceName.ifBlank { "${plan.goal.label} 대회" }, style = MaterialTheme.typography.titleLarge)
@@ -255,7 +272,7 @@ private fun PlanView(plan: TrainingPlan, ad: NativeAd?, onNewPlan: () -> Unit) {
                         Text("목표 페이스 (추정, /km)", style = Eyebrow, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ZoneTile("대회", Pace.format(z.race.toDouble()), WorkoutType.RACE, Modifier.weight(1f))
+                            ZoneTile(if (com.runner.app.BuildConfig.HAS_MAP) "대회" else "목표", Pace.format(z.race.toDouble()), WorkoutType.RACE, Modifier.weight(1f))
                             ZoneTile("이지", Pace.formatRange(z.easy), WorkoutType.EASY, Modifier.weight(1f))
                         }
                         Spacer(Modifier.height(8.dp))

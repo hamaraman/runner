@@ -52,6 +52,8 @@ data class Shoe(
 fun Shoe.totalKm(runs: List<RunRecord>): Double = baseKm + runs.filter { it.shoeId == id }.sumOf { it.distanceM } / 1000
 
 enum class RaceDistance(val label: String, val km: Double) {
+    /** 군 체력검정 3km 달리기 (지도 없는 앱에서만 고를 수 있다) */
+    THREE_K("3km", 3.0),
     FIVE_K("5K", 5.0),
     TEN_K("10K", 10.0),
     HALF("하프", 21.0975),

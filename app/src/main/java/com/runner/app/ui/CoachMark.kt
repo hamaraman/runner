@@ -80,10 +80,16 @@ private val coachStepsByPage: Map<Int, List<CoachStep>> = mapOf(
         CoachStep("coach_start", "여기를 눌러 러닝을 시작해요"),
         CoachStep("coach_coaching", "음성 코칭·인터벌 신호는 여기서 설정해요"),
         CoachStep("coach_shoe", "오늘 신을 러닝화를 여기서 골라요"),
-        CoachStep("coach_tabs", "훈련표 · 러닝화 관리 · 대회 일정은 아래 탭에서 확인해요"),
+        CoachStep(
+            "coach_tabs",
+            if (com.runner.app.BuildConfig.HAS_MAP) "훈련표 · 러닝화 관리 · 대회 일정은 아래 탭에서 확인해요" else "훈련표 · 러닝화 관리는 아래 탭에서 확인해요",
+        ),
     ),
     1 to listOf(
-        CoachStep("coach_plan_create", "목표 대회와 주간 거리를 정하면 훈련표를 자동으로 만들어줘요"),
+        CoachStep(
+            "coach_plan_create",
+            if (com.runner.app.BuildConfig.HAS_MAP) "목표 대회와 주간 거리를 정하면 훈련표를 자동으로 만들어줘요" else "체력검정 날짜와 목표 등급을 정하면 훈련표를 자동으로 만들어줘요",
+        ),
     ),
     2 to listOf(
         CoachStep("coach_shoes_add", "러닝화를 등록하면 달린 거리가 자동으로 쌓이고 교체 시기를 알려줘요"),

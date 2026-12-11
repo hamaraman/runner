@@ -141,7 +141,7 @@ fun RaceScreen(ad: NativeAd? = null, onMakePlan: (String) -> Unit) {
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             FilterChip(distanceFilter == null, { distanceFilter = null }, { Text("전체") })
-                            RaceDistance.entries.forEach { d ->
+                            RaceDistance.entries.filter { it != RaceDistance.THREE_K }.forEach { d ->
                                 FilterChip(distanceFilter == d, { distanceFilter = if (distanceFilter == d) null else d }, { Text(d.label) })
                             }
                         }
@@ -318,7 +318,7 @@ private fun RaceDialog(initial: CalendarRace?, onDismiss: () -> Unit, onSave: (R
                 TextInput("대회 이름", name, { name = it })
                 DateField("날짜", date, { date = it })
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    RaceDistance.entries.forEach { d ->
+                    RaceDistance.entries.filter { it != RaceDistance.THREE_K }.forEach { d ->
                         FilterChip(selected = distance == d, onClick = { distance = d }, label = { Text(d.label) })
                     }
                 }

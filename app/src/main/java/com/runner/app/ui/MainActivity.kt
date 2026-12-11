@@ -110,11 +110,12 @@ class MainActivity : ComponentActivity() {
 
 private data class Tab(val route: String, val label: String, val icon: @Composable () -> ImageVector)
 
-private val tabs = listOf(
+// 지도 없는 앱(군 복무자용)은 대회 탭이 없다. 훈련은 체력검정 3km 위주
+private val tabs = listOfNotNull(
     Tab("run", "러닝") { Icons.AutoMirrored.Filled.DirectionsRun },
     Tab("plan", "훈련") { Icons.Filled.CalendarMonth },
     Tab("shoes", "러닝화") { ImageVector.vectorResource(R.drawable.ic_shoe) },
-    Tab("race", "대회") { Icons.Filled.EmojiEvents },
+    Tab("race", "대회") { Icons.Filled.EmojiEvents }.takeIf { com.runner.app.BuildConfig.HAS_MAP },
 )
 
 @Composable

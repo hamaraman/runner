@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -225,8 +226,17 @@ fun RunScreen(onOpenRun: (String) -> Unit, onOpenAllRoutes: () -> Unit, onOpenSh
         }
         item {
             val heroColor = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer
-            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = heroColor)) {
-                Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            // 지도 없는 앱은 러닝 중 지도 자리가 비므로 카드가 화면을 채우고 숫자를 가운데 크게 보여준다
+            val fullScreen = active && !BuildConfig.HAS_MAP
+            Card(
+                Modifier.fillMaxWidth().then(if (fullScreen) Modifier.fillParentMaxHeight(0.95f) else Modifier),
+                colors = CardDefaults.cardColors(containerColor = heroColor),
+            ) {
+                Column(
+                    Modifier.padding(20.dp).then(if (fullScreen) Modifier.fillMaxSize() else Modifier),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = if (fullScreen) Arrangement.SpaceEvenly else Arrangement.Top,
+                ) {
                     when {
                         tracking.autoPaused -> StatusPill("자동 일시정지", MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurface)
                         tracking.status == TrackingStatus.PAUSED -> StatusPill("일시정지", MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurface)
@@ -244,6 +254,13 @@ fun RunScreen(onOpenRun: (String) -> Unit, onOpenAllRoutes: () -> Unit, onOpenSh
                         StatBlock("시간", Pace.formatDuration(tracking.elapsedSec))
                         if (active) StatBlock("현재 페이스", Pace.format(tracking.currentPaceSec))
                         StatBlock("평균 페이스", Pace.format(Pace.secPerKm(tracking.distanceM, tracking.elapsedSec)))
+                    }
+                    if (fullScreen) {
+                        Spacer(Modifier.height(12.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            StatBlock("걸음", "%,d".format(tracking.steps))
+                            StatBlock("케이던스", tracking.currentPaceSec?.let { "%.0f".format(1000.0 / it * 60 / container.coach.value.strideM) } ?: "-")
+                        }
                     }
                     tracking.intervalText?.let {
                         Spacer(Modifier.height(8.dp))

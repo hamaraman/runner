@@ -24,6 +24,10 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -60,6 +64,7 @@ fun RunDetailScreen(id: String, onBack: () -> Unit) {
     val runs by container.runs.state.collectAsStateWithLifecycle()
     val run = runs.firstOrNull { it.id == id }
     var confirmDelete by remember { mutableStateOf(false) }
+    var editDistance by remember { mutableStateOf(false) }
     // 시스템 저장 창으로 GPX 파일을 내보낸다 → 지도 앱에서 불러오기
     val saveGpx = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/gpx+xml")) { uri ->
         if (uri == null || run == null) return@rememberLauncherForActivityResult
@@ -89,6 +94,10 @@ fun RunDetailScreen(id: String, onBack: () -> Unit) {
                             ),
                         )
                     }) { Icon(Icons.Filled.Share, "공유") }
+                    // 지도 없는 앱: 걸음 수로 잰 거리를 실제 거리로 고치고 보폭을 보정한다
+                    if (!com.runner.app.BuildConfig.HAS_MAP) {
+                        IconButton(onClick = { editDistance = true }) { Icon(Icons.Filled.Edit, "거리 수정") }
+                    }
                     IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Filled.Delete, "삭제") }
                 }
             },
@@ -98,6 +107,39 @@ fun RunDetailScreen(id: String, onBack: () -> Unit) {
         } else {
             RunDetailBody(run)
         }
+    }
+
+    if (editDistance && run != null) {
+        var km by remember { mutableStateOf("%.2f".format(run.distanceM / 1000)) }
+        AlertDialog(
+            onDismissRequest = { editDistance = false },
+            title = { Text("실제 거리 입력") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        if (run.steps > 0) "트랙·연병장처럼 거리를 아는 곳을 달렸다면 실제 거리를 넣어 주세요. 보폭이 보정돼서 다음 러닝부터 더 정확해져요. (이번 걸음 수 ${run.steps}보)"
+                        else "이 기록의 거리를 고쳐요.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    OutlinedTextField(
+                        km, { km = it }, singleLine = true, suffix = { Text("km") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val m = km.replace(',', '.').toDoubleOrNull()?.times(1000)
+                    if (m == null || m <= 0) {
+                        Toast.makeText(context, "거리를 숫자로 입력해 주세요 (예: 3.2)", Toast.LENGTH_SHORT).show()
+                    } else {
+                        container.correctRunDistance(run.id, m)
+                        editDistance = false
+                    }
+                }) { Text("저장") }
+            },
+            dismissButton = { TextButton(onClick = { editDistance = false }) { Text("취소") } },
+        )
     }
 
     if (confirmDelete) {

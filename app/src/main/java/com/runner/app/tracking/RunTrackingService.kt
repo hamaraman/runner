@@ -8,6 +8,10 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.location.Location
 import android.os.Build
 import android.os.IBinder
@@ -25,6 +29,7 @@ import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
+import com.runner.app.BuildConfig
 import com.runner.app.R
 import com.runner.app.RunnerApp
 import com.runner.app.ui.MainActivity
@@ -42,6 +47,7 @@ import com.runner.core.TargetPace
 import com.runner.core.VoiceText
 import com.runner.core.Pace
 import com.runner.core.RunRecord
+import com.runner.core.StepPace
 import com.runner.core.TrackPoint
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
@@ -82,6 +88,19 @@ class RunTrackingService : Service() {
     private var guide: GuideTracker? = null
     private var guideDay = 0L
 
+    // 지도 없는 앱(nomap): GPS 대신 걸음 센서로 거리를 잰다. 거리 = 걸음 × 보폭
+    private lateinit var sensorManager: SensorManager
+    private var stepSensor: Sensor? = null
+    private var lastStepCount: Float? = null
+    private var lastStepAt = 0L
+    private var stride = 1.0
+    private val stepPace = StepPace()
+
+    private val stepListener = object : SensorEventListener {
+        override fun onSensorChanged(event: SensorEvent) = onSteps(event)
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+    }
+
     private val callback = object : LocationCallback() {
         override fun onLocationResult(result: LocationResult) {
             result.locations.forEach(::onLocation)
@@ -93,6 +112,9 @@ class RunTrackingService : Service() {
     override fun onCreate() {
         super.onCreate()
         locationClient = LocationServices.getFusedLocationProviderClient(this)
+        sensorManager = getSystemService(SensorManager::class.java)
+        // 누적 걸음 센서가 더 정확하다. 없으면 걸음마다 오는 감지 센서
+        stepSensor = sensorManager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER) ?: sensorManager.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR)
         voice = VoiceCoach(this)
         createChannel()
     }
@@ -121,6 +143,8 @@ class RunTrackingService : Service() {
         segmentStartedAt = SystemClock.elapsedRealtime()
 
         settings = container.coach.value
+        stride = settings.strideM
+        stepPace.reset()
         splitTracker = KmSplitTracker()
         autoPause.reset()
         guide = guidedDay?.let(::guideFor)
@@ -135,7 +159,7 @@ class RunTrackingService : Service() {
         TrackingState.mutable.value = TrackingSnapshot(
             status = TrackingStatus.RUNNING,
             startedAtMs = System.currentTimeMillis(),
-            waitingForGps = true,
+            waitingForGps = BuildConfig.HAS_MAP,
             targetPace = target,
         )
         say(if (guide != null) "훈련을 시작합니다." else VoiceText.start(target))
@@ -162,7 +186,7 @@ class RunTrackingService : Service() {
         if (snap.status != TrackingStatus.RUNNING) return
         if (!snap.autoPaused) accumulatedMs += SystemClock.elapsedRealtime() - segmentStartedAt
         autoPause.reset()
-        locationClient.removeLocationUpdates(callback)
+        stopUpdates()
         timerJob?.cancel()
         TrackingState.mutable.update {
             it.copy(status = TrackingStatus.PAUSED, autoPaused = false, elapsedSec = accumulatedMs / 1000)
@@ -184,6 +208,7 @@ class RunTrackingService : Service() {
     private fun startNewSegment() {
         segment++
         lastAccepted = null
+        stepPace.reset()
         segmentStartedAt = SystemClock.elapsedRealtime()
     }
 
@@ -192,7 +217,7 @@ class RunTrackingService : Service() {
         if (snap.status == TrackingStatus.RUNNING && !snap.autoPaused) {
             accumulatedMs += SystemClock.elapsedRealtime() - segmentStartedAt
         }
-        locationClient.removeLocationUpdates(callback)
+        stopUpdates()
         timerJob?.cancel()
         container.draft.update { null }
 
@@ -211,6 +236,7 @@ class RunTrackingService : Service() {
                     durationSec = durationSec,
                     distanceM = snap.distanceM,
                     points = snap.points,
+                    steps = snap.steps,
                 ),
             )
             say(VoiceText.finish(snap.distanceM, durationSec, Pace.secPerKm(snap.distanceM, durationSec)))
@@ -225,8 +251,20 @@ class RunTrackingService : Service() {
         }
     }
 
+    private fun stopUpdates() {
+        locationClient.removeLocationUpdates(callback)
+        sensorManager.unregisterListener(stepListener)
+    }
+
     @SuppressLint("MissingPermission") // 권한은 UI에서 시작 전에 확인한다
     private fun requestUpdates() {
+        if (!BuildConfig.HAS_MAP) {
+            lastStepCount = null // 일시정지 동안 걸은 걸음은 세지 않는다
+            lastStepAt = SystemClock.elapsedRealtime()
+            // 걸음 센서가 없는 폰이면 시간만 기록되고, 거리는 기록 상세에서 직접 입력한다
+            stepSensor?.let { sensorManager.registerListener(stepListener, it, SensorManager.SENSOR_DELAY_FASTEST, 0) }
+            return
+        }
         val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 2_000L)
             .setMinUpdateIntervalMillis(1_000L)
             .build()
@@ -258,6 +296,38 @@ class RunTrackingService : Service() {
             it.copy(points = it.points + point, distanceM = it.distanceM + added, waitingForGps = false)
         }
         announceSplits()
+    }
+
+    private fun onSteps(event: SensorEvent) {
+        val added = if (event.sensor.type == Sensor.TYPE_STEP_COUNTER) {
+            val total = event.values[0]
+            val prev = lastStepCount.also { lastStepCount = total } ?: return // 첫 값은 기준점
+            (total - prev).toInt()
+        } else {
+            1
+        }
+        if (added <= 0 || TrackingState.state.value.status != TrackingStatus.RUNNING) return
+        lastStepAt = SystemClock.elapsedRealtime()
+        if (TrackingState.state.value.autoPaused) {
+            startNewSegment()
+            TrackingState.mutable.update { it.copy(autoPaused = false) }
+            say("다시 출발합니다.")
+            updateNotification()
+        }
+        TrackingState.mutable.update { it.copy(steps = it.steps + added, distanceM = it.distanceM + added * stride) }
+        stepPace.add(lastStepAt, TrackingState.state.value.distanceM)
+        announceSplits()
+    }
+
+    /** 걸음이 10초 넘게 없으면 자동 일시정지 (지도 없는 앱). 다음 걸음에서 다시 출발한다(onSteps). */
+    private fun checkStepAutoPause() {
+        if (BuildConfig.HAS_MAP || !settings.autoPause || stepSensor == null) return
+        val snap = TrackingState.state.value
+        if (snap.autoPaused || SystemClock.elapsedRealtime() - lastStepAt < 10_000) return
+        accumulatedMs += (lastStepAt - segmentStartedAt).coerceAtLeast(0)
+        TrackingState.mutable.update { it.copy(autoPaused = true, elapsedSec = accumulatedMs / 1000) }
+        say("자동 일시정지.")
+        updateNotification()
     }
 
     /** 자동 일시정지 처리. 멈춤 상태라 이 위치를 기록하지 말아야 하면 true. */
@@ -301,9 +371,14 @@ class RunTrackingService : Service() {
         timerJob = scope.launch {
             var tick = 0
             while (isActive) {
+                checkStepAutoPause()
                 val elapsedMs = currentElapsedMs()
                 val snap = TrackingState.state.value
-                val current = if (snap.autoPaused) null else Geo.recentPaceSec(snap.points)
+                val current = when {
+                    snap.autoPaused -> null
+                    BuildConfig.HAS_MAP -> Geo.recentPaceSec(snap.points)
+                    else -> stepPace.recentPaceSec()
+                }
                 TrackingState.mutable.update { it.copy(elapsedSec = elapsedMs / 1000, currentPaceSec = current) }
                 updateInterval(elapsedMs / 1000)
                 updateGuide(elapsedMs / 1000)
@@ -364,7 +439,7 @@ class RunTrackingService : Service() {
     private fun saveDraft() {
         val s = TrackingState.state.value
         val ms = if (s.status == TrackingStatus.RUNNING) currentElapsedMs() else accumulatedMs
-        container.draft.update { RunRecord(runId, s.startedAtMs, ms / 1000, s.distanceM, s.points) }
+        container.draft.update { RunRecord(runId, s.startedAtMs, ms / 1000, s.distanceM, s.points, steps = s.steps) }
     }
 
     private fun checkPace(current: Double?, elapsedMs: Long) {
@@ -378,7 +453,12 @@ class RunTrackingService : Service() {
     }
 
     private fun goForeground() {
-        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0
+        val type = when {
+            BuildConfig.HAS_MAP && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+            // 지도 없는 앱은 위치 권한이 없어 location 타입을 못 쓴다. 걸음 센서는 health 타입
+            !BuildConfig.HAS_MAP && Build.VERSION.SDK_INT >= 34 -> ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH
+            else -> 0
+        }
         ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(), type)
     }
 
@@ -417,7 +497,7 @@ class RunTrackingService : Service() {
     }
 
     override fun onDestroy() {
-        locationClient.removeLocationUpdates(callback)
+        stopUpdates()
         voice.shutdown()
         scope.cancel()
         super.onDestroy()

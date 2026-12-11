@@ -25,6 +25,8 @@ data class RunRecord(
     val points: List<TrackPoint> = emptyList(),
     val memo: String = "",
     val shoeId: String? = null,
+    /** 걸음 수로 거리를 잰 기록(지도 없는 앱)의 걸음 수. GPS 기록은 0. */
+    val steps: Int = 0,
 ) {
     /** km당 초. 거리가 너무 짧으면 null. */
     val paceSecPerKm: Double? get() = Pace.secPerKm(distanceM, durationSec)

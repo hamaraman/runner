@@ -69,6 +69,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.runner.app.BuildConfig
 import com.runner.app.tracking.RunTrackingService
 import com.runner.app.tracking.TrackingState
 import com.runner.app.tracking.TrackingStatus
@@ -144,6 +145,13 @@ fun RunScreen(onOpenRun: (String) -> Unit, onOpenAllRoutes: () -> Unit, onOpenSh
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         val guidedDay = pendingGuidedDay.also { pendingGuidedDay = null }
         when {
+            // 지도 없는 앱: 걸음 센서 권한(신체 활동). 거절돼도 시간은 기록되고 거리는 나중에 입력할 수 있다
+            !BuildConfig.HAS_MAP -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && result[Manifest.permission.ACTIVITY_RECOGNITION] != true) {
+                    Toast.makeText(context, "'신체 활동' 권한이 없으면 거리가 자동으로 기록되지 않아요. 끝난 뒤 기록에서 거리를 입력해 주세요", Toast.LENGTH_LONG).show()
+                }
+                RunTrackingService.send(context, RunTrackingService.ACTION_START, guidedDay)
+            }
             result[Manifest.permission.ACCESS_FINE_LOCATION] == true ->
                 RunTrackingService.send(context, RunTrackingService.ACTION_START, guidedDay)
             // 대략적 위치는 오차가 수백 m라 경로를 기록할 수 없다
@@ -154,8 +162,11 @@ fun RunScreen(onOpenRun: (String) -> Unit, onOpenAllRoutes: () -> Unit, onOpenSh
     }
 
     fun startRun(guidedDay: Long? = null) {
-        val hasLocation = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
-            PackageManager.PERMISSION_GRANTED
+        // 지도 없는 앱은 위치 대신 걸음 센서(신체 활동, Android 10+) 권한
+        val sensorPermission = if (BuildConfig.HAS_MAP) Manifest.permission.ACCESS_FINE_LOCATION
+            else Manifest.permission.ACTIVITY_RECOGNITION.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q }
+        val hasLocation = sensorPermission == null ||
+            ContextCompat.checkSelfPermission(context, sensorPermission) == PackageManager.PERMISSION_GRANTED
         val needsNotification = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         if (hasLocation && !needsNotification) {
@@ -163,8 +174,12 @@ fun RunScreen(onOpenRun: (String) -> Unit, onOpenAllRoutes: () -> Unit, onOpenSh
         } else {
             pendingGuidedDay = guidedDay
             val perms = buildList {
-                add(Manifest.permission.ACCESS_FINE_LOCATION)
-                add(Manifest.permission.ACCESS_COARSE_LOCATION)
+                if (BuildConfig.HAS_MAP) {
+                    add(Manifest.permission.ACCESS_FINE_LOCATION)
+                    add(Manifest.permission.ACCESS_COARSE_LOCATION)
+                } else {
+                    sensorPermission?.let(::add)
+                }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add(Manifest.permission.POST_NOTIFICATIONS)
             }
             permissionLauncher.launch(perms.toTypedArray())
@@ -282,7 +297,7 @@ fun RunScreen(onOpenRun: (String) -> Unit, onOpenAllRoutes: () -> Unit, onOpenSh
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     SectionTitle("기록")
-                    if (com.runner.app.BuildConfig.HAS_MAP && runs.any { it.points.size > 1 }) TextButton(onClick = onOpenAllRoutes) { Text("전체 경로 지도") }
+                    if (BuildConfig.HAS_MAP && runs.any { it.points.size > 1 }) TextButton(onClick = onOpenAllRoutes) { Text("전체 경로 지도") }
                 }
             }
             if (runs.isEmpty()) {

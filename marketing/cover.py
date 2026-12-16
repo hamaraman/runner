@@ -1,0 +1,13 @@
+from PIL import Image, ImageDraw, ImageFont
+W,H=1080,1350; ORANGE=(255,122,26)
+img=Image.new("RGB",(W,H),(0,0,0)); d=ImageDraw.Draw(img)
+F=lambda s,b=True: ImageFont.truetype("C:/Windows/Fonts/malgunbd.ttf" if b else "C:/Windows/Fonts/malgun.ttf",s)
+def c(y,t,f,fill="white"): d.text((W//2,y),t,font=f,fill=fill,anchor="mm")
+icon=Image.open("docs/img/icon.png").convert("RGBA").resize((200,200)); img.paste(icon,(W//2-100,90),icon)
+c(350,"러닝 앱「러너」",F(78)); c(440,"정식 출시",F(96),ORANGE)
+c(520,"오늘의 1km부터 완주까지",F(40,False),(200,200,200))
+shot=Image.open("docs/img/01_run.webp").convert("RGB"); h=590; shot=shot.resize((int(shot.width*h/shot.height),h))
+m=Image.new("L",shot.size,0); ImageDraw.Draw(m).rounded_rectangle((0,0,*shot.size),36,fill=255)
+img.paste(shot,(W//2-shot.width//2,590),m)
+d.rounded_rectangle((W//2-260,1215,W//2+260,1295),40,fill=ORANGE); c(1255,"Google Play에서 무료 다운로드",F(34))
+img.save("marketing/insta_cover.png")

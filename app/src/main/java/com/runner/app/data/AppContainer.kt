@@ -105,6 +105,7 @@ class AppContainer(context: Context) {
         runs.update { listOf(run.copy(shoeId = shoeId)) + it }
         if (shoes.value.any { !it.retired }) justSaved.value = run.id
         scope.launch { HealthSync.write(appContext, listOf(run)) }
+        scope.launch { SamsungHealthSync.write(appContext, listOf(run), coach.value.weightKg) }
         val day = Instant.ofEpochMilli(run.startedAtMs).atZone(ZoneId.systemDefault()).toLocalDate()
         plan.update { it?.markRun(day.toEpochDay()) }
         return newBests
@@ -217,6 +218,7 @@ class AppContainer(context: Context) {
     fun deleteRun(id: String) {
         runs.update { list -> list.filterNot { it.id == id } }
         scope.launch { HealthSync.delete(appContext, id) }
+        scope.launch { SamsungHealthSync.delete(appContext, id) }
     }
 
     fun setWorkoutDone(epochDay: Long, done: Boolean) {

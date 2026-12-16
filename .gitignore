@@ -6,3 +6,6 @@ local.properties
 .DS_Store
 captures/
 .kotlin/
+
+# 삼성 헬스 SDK: 재배포 불가라 저장소에 안 올림. 개발자 사이트에서 받아 app/libs/에 둔다
+app/libs/*.aar

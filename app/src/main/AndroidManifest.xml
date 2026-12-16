@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- 삼성 헬스 SDK는 minSdk 29. Android 10 미만에선 SamsungHealthSync.available()이 막는다 -->
+    <uses-sdk tools:overrideLibrary="com.samsung.android.sdk.health.data" />
 
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.INTERNET" />

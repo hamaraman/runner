@@ -10,6 +10,7 @@ import android.widget.Toast
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.runBlocking
 import com.runner.app.data.HealthSync
+import com.runner.app.data.SamsungHealthSync
 import androidx.health.connect.client.PermissionController
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
@@ -140,6 +141,20 @@ fun RunScreen(onOpenRun: (String) -> Unit, onOpenAllRoutes: () -> Unit, onOpenSh
         }
     }
     val pickBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { restoreUri = it }
+    // 삼성 헬스: Health Connect의 운동 기록을 안 가져가서 직접 쓴다. 연동하면 지금까지 기록도 한 번에 보낸다
+    val samsungAvailable = remember { SamsungHealthSync.available(context) }
+    var samsungLinked by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { samsungLinked = SamsungHealthSync.granted(context) }
+    fun linkSamsung() = scope.launch {
+        val activity = context as? android.app.Activity ?: return@launch
+        samsungLinked = SamsungHealthSync.request(activity)
+        if (!samsungLinked) Toast.makeText(context, "삼성 헬스 연동을 못 했어요", Toast.LENGTH_SHORT).show()
+        else {
+            val runs = container.runs.value
+            val failed = SamsungHealthSync.write(context, runs, container.coach.value.weightKg)
+            Toast.makeText(context, if (failed == 0) "기록 ${runs.size}개를 삼성 헬스로 보냈어요" else "${failed}개를 보내지 못했어요", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     // 권한 요청을 거쳐도 훈련 모드로 시작하도록 기억해 둔다
     var pendingGuidedDay by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -333,6 +348,15 @@ fun RunScreen(onOpenRun: (String) -> Unit, onOpenAllRoutes: () -> Unit, onOpenSh
                         // 이미 연동됐으면 권한 창 없이 바로 결과가 와서 전체 기록을 다시 보낸다
                         TextButton(onClick = { healthPermission.launch(HealthSync.permissions) }) {
                             Text(if (healthLinked) "Health Connect로 기록 다시 보내기" else "Health Connect 연동")
+                        }
+                    }
+                }
+            }
+            if (samsungAvailable) {
+                item {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        TextButton(onClick = { linkSamsung() }) {
+                            Text(if (samsungLinked) "삼성 헬스로 기록 다시 보내기" else "삼성 헬스 연동")
                         }
                     }
                 }

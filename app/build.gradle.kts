@@ -108,6 +108,10 @@ dependencies {
     implementation(libs.play.services.ads)
     implementation(libs.ump)
     implementation(libs.health.connect)
+    // 삼성 헬스 Data SDK (Maven에 없어 aar 직접 포함). Gson·parcelize 런타임은 SDK가 쓴다
+    implementation(files("libs/samsung-health-data-api-1.1.0.aar"))
+    implementation(libs.gson)
+    implementation(libs.kotlin.parcelize.runtime)
     implementation(libs.play.app.update)
     implementation(libs.play.review)
     implementation(libs.kotlinx.serialization.json)

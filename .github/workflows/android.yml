@@ -33,6 +33,16 @@ jobs:
       - name: Naver Map client ID
         run: echo "naverMapClientId=${{ secrets.NAVER_MAP_CLIENT_ID }}" >> local.properties
 
+      # 삼성 헬스 SDK는 재배포 불가라 암호화해서 저장소에 둔다 (시크릿 48KB 한도보다 커서 파일 자체는 못 넣음).
+      - name: Samsung Health SDK
+        env:
+          PASSPHRASE: ${{ secrets.SAMSUNG_HEALTH_SDK_PASSPHRASE }}
+        run: |
+          [ -n "$PASSPHRASE" ] || { echo "::error::secret SAMSUNG_HEALTH_SDK_PASSPHRASE is missing"; exit 1; }
+          for f in app/libs/*.aar.gpg; do
+            echo "$PASSPHRASE" | gpg --batch --quiet --passphrase-fd 0 --decrypt --output "${f%.gpg}" "$f"
+          done
+
       - name: Build debug APK
         run: ./gradlew :app:assembleDebug --no-daemon
 

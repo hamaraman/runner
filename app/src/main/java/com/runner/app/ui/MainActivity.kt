@@ -69,6 +69,7 @@ class MainActivity : ComponentActivity() {
             RunnerTheme {
                 CrashReport()
                 UpdateCheck()
+                ReviewPrompt()
                 RunnerNav(
                     adsReady = adsReady.value,
                     onPrivacyOptions = if (privacyOptionsRequired.value) {

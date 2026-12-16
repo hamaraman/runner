@@ -81,13 +81,13 @@ fun UpdateCheck() {
     )
 }
 
-private suspend fun <T> com.google.android.gms.tasks.Task<T>.await(): T = suspendCancellableCoroutine { cont ->
+internal suspend fun <T> com.google.android.gms.tasks.Task<T>.await(): T = suspendCancellableCoroutine { cont ->
     addOnSuccessListener { cont.resume(it) }
     addOnFailureListener { cont.resumeWithException(it) }
 }
 
 @Suppress("DEPRECATION")
-private fun Context.installedFromPlay(): Boolean {
+internal fun Context.installedFromPlay(): Boolean {
     val installer = runCatching {
         if (Build.VERSION.SDK_INT >= 30) packageManager.getInstallSourceInfo(packageName).installingPackageName
         else packageManager.getInstallerPackageName(packageName)

@@ -148,7 +148,7 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: io.github.hamaraman.runner
           releaseFiles: bundle/fullRelease/app-full-release.aab
-          tracks: alpha
+          tracks: internal
           status: draft
 
       # 지도 없는 앱. Play Console에서 앱을 만들고 첫 번들을 손으로 올린 뒤, 저장소 변수 PLAY_NOMAP=true 로 켠다.

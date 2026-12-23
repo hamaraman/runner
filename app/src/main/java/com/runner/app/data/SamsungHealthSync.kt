@@ -25,7 +25,11 @@ import java.time.Instant
 object SamsungHealthSync {
     private const val SHEALTH = "com.sec.android.app.shealth"
     private val permissions = setOf(Permission.of(DataTypes.EXERCISE, AccessType.WRITE))
+    private val locationPermission = Permission.of(DataTypes.EXERCISE_LOCATION, AccessType.WRITE)
     private val stepsPermission = Permission.of(DataTypes.STEPS, AccessType.READ)
+
+    /** 삼성 헬스 client_data_id 길이 제한(36자 이하)에 맞게 하이픈을 빼서 32자 이하로 만든다. */
+    private fun clientId(runId: String) = runId.replace("-", "").take(32)
 
     /** 삼성 헬스의 오늘 걸음 수 (폰·워치 합계). 권한이 없거나 실패하면 null. */
     suspend fun todaySteps(context: Context): Long? = if (!available(context)) null else runCatching {
@@ -63,7 +67,13 @@ object SamsungHealthSync {
     suspend fun request(activity: Activity): Boolean = runCatching {
         val store = HealthDataService.getStore(activity)
         // 아직 승인되지 않은 선택 권한 때문에 전체 요청이 거절(2003)되지 않도록 단계적으로 요청한다
-        for (set in listOf(permissions + stepsPermission + summaryPermission, permissions + stepsPermission, permissions)) {
+        val candidates = listOf(
+            permissions + locationPermission + stepsPermission + summaryPermission,
+            permissions + stepsPermission + summaryPermission,
+            permissions + stepsPermission,
+            permissions,
+        )
+        for (set in candidates) {
             val result = runCatching {
                 store.getGrantedPermissions(set).containsAll(set) ||
                     store.requestPermissions(set, activity).containsAll(permissions)
@@ -80,36 +90,46 @@ object SamsungHealthSync {
         val store = HealthDataService.getStore(context)
         var failed = 0
         for (run in runs) {
-            val start = Instant.ofEpochMilli(run.startedAtMs)
-            val end = Instant.ofEpochMilli(maxOf(run.startedAtMs + run.durationSec * 1000, run.points.maxOfOrNull { it.timeMs } ?: 0) + 1)
-            val route = run.points.filter { it.timeMs >= run.startedAtMs }.map {
-                ExerciseLocation.of(Instant.ofEpochMilli(it.timeMs), it.lng.toFloat(), it.lat.toFloat(), it.altM?.toFloat(), it.accuracyM)
-            }
-            val session = ExerciseSession.builder()
-                .setStartTime(start).setEndTime(end)
-                .setDuration(Duration.ofSeconds(run.durationSec))
-                .setExerciseType(DataType.ExerciseType.PredefinedExerciseType.RUNNING)
-                .setDistance(run.distanceM.toFloat())
-                .setCalories(run.kcal(weightKg).toFloat())
-                .apply {
-                    if (run.steps > 0) {
-                        setCount(run.steps).setCountType(DataType.ExerciseType.CountType.STRIDE)
-                        if (run.durationSec > 0) setMeanCadence(run.steps * 60f / run.durationSec)
-                    }
+            fun buildPoint(includeRoute: Boolean): HealthDataPoint {
+                val start = Instant.ofEpochMilli(run.startedAtMs)
+                val end = Instant.ofEpochMilli(maxOf(run.startedAtMs + run.durationSec * 1000, run.points.maxOfOrNull { it.timeMs } ?: 0) + 1)
+                val route = if (!includeRoute) emptyList() else run.points.filter { it.timeMs >= run.startedAtMs }.map {
+                    ExerciseLocation.of(Instant.ofEpochMilli(it.timeMs), it.lng.toFloat(), it.lat.toFloat(), it.altM?.toFloat(), it.accuracyM)
                 }
-                .apply { if (route.isNotEmpty()) setRoute(route) }
-                .apply { if (run.memo.isNotBlank()) setComment(run.memo) }
-                .build()
-            val point = HealthDataPoint.builder()
-                .setStartTime(start, null).setEndTime(end, null)
-                .setClientDataId("run-${run.id}")
-                .addFieldData(DataType.ExerciseType.EXERCISE_TYPE, DataType.ExerciseType.PredefinedExerciseType.RUNNING)
-                .addFieldData(DataType.ExerciseType.SESSIONS, listOf(session))
-                .build()
+                val session = ExerciseSession.builder()
+                    .setStartTime(start).setEndTime(end)
+                    .setDuration(Duration.ofSeconds(run.durationSec))
+                    .setExerciseType(DataType.ExerciseType.PredefinedExerciseType.RUNNING)
+                    .setDistance(run.distanceM.toFloat())
+                    .setCalories(run.kcal(weightKg).toFloat())
+                    .apply {
+                        if (run.steps > 0) {
+                            setCount(run.steps).setCountType(DataType.ExerciseType.CountType.STRIDE)
+                            if (run.durationSec > 0) setMeanCadence(run.steps * 60f / run.durationSec)
+                        }
+                    }
+                    .apply { if (route.isNotEmpty()) setRoute(route) }
+                    .apply { if (run.memo.isNotBlank()) setComment(run.memo) }
+                    .build()
+                return HealthDataPoint.builder()
+                    .setStartTime(start, null).setEndTime(end, null)
+                    .setClientDataId(clientId(run.id))
+                    .addFieldData(DataType.ExerciseType.EXERCISE_TYPE, DataType.ExerciseType.PredefinedExerciseType.RUNNING)
+                    .addFieldData(DataType.ExerciseType.SESSIONS, listOf(session))
+                    .build()
+            }
             runCatching { remove(context, run.id) } // 다시 보내기 때 중복 방지 (없으면 무시)
-            runCatching {
-                store.insertData(DataTypes.EXERCISE.insertDataRequestBuilder.addData(point).build())
-            }.onFailure {
+            val hasRoute = run.points.any { it.timeMs >= run.startedAtMs }
+            val insertResult = runCatching {
+                store.insertData(DataTypes.EXERCISE.insertDataRequestBuilder.addData(buildPoint(hasRoute)).build())
+            }
+            val finalResult = if (insertResult.isFailure && hasRoute) {
+                Log.w("SamsungHealth", "insert with route failed for run ${run.id}, retrying without route", insertResult.exceptionOrNull())
+                runCatching {
+                    store.insertData(DataTypes.EXERCISE.insertDataRequestBuilder.addData(buildPoint(false)).build())
+                }
+            } else insertResult
+            finalResult.onFailure {
                 Log.w("SamsungHealth", "insert failed for run ${run.id}", it)
                 failed++
             }
@@ -124,6 +144,6 @@ object SamsungHealthSync {
 
     private suspend fun remove(context: Context, runId: String) =
         HealthDataService.getStore(context).deleteData(
-            DataTypes.EXERCISE.deleteDataRequestBuilder.setIdFilter(IdFilter.fromClientDataId("run-$runId")).build()
+            DataTypes.EXERCISE.deleteDataRequestBuilder.setIdFilter(IdFilter.fromClientDataId(clientId(runId))).build()
         )
 }

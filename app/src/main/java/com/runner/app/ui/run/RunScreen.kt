@@ -145,6 +145,15 @@ fun RunScreen(onOpenRun: (String) -> Unit, onOpenAllRoutes: () -> Unit, onOpenSh
     val samsungAvailable = remember { SamsungHealthSync.available(context) }
     var samsungLinked by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { samsungLinked = SamsungHealthSync.granted(context) }
+    // 삼성 헬스 오늘 걸음 수: 연동·러닝 종료 때마다 다시 읽는다
+    var samsungSteps by remember { mutableStateOf<Long?>(null) }
+    var samsungKcal by remember { mutableStateOf<Float?>(null) }
+    LaunchedEffect(samsungLinked, tracking.status) {
+        if (samsungLinked) {
+            samsungSteps = SamsungHealthSync.todaySteps(context)
+            samsungKcal = SamsungHealthSync.todayActiveKcal(context)
+        }
+    }
     fun linkSamsung() = scope.launch {
         val activity = context as? android.app.Activity ?: return@launch
         samsungLinked = SamsungHealthSync.request(activity)
@@ -152,7 +161,19 @@ fun RunScreen(onOpenRun: (String) -> Unit, onOpenAllRoutes: () -> Unit, onOpenSh
         else {
             val runs = container.runs.value
             val failed = SamsungHealthSync.write(context, runs, container.coach.value.weightKg)
-            Toast.makeText(context, if (failed == 0) "기록 ${runs.size}개를 삼성 헬스로 보냈어요" else "${failed}개를 보내지 못했어요", Toast.LENGTH_SHORT).show()
+            // 삼성 헬스엔 오늘이 아니라 각 러닝 날짜에 들어가므로 기간을 알려준다
+            val fmt = java.time.format.DateTimeFormatter.ofPattern("yyyy.M.d")
+            fun day(ms: Long) = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()).format(fmt)
+            val range = runs.minOfOrNull { it.startedAtMs }?.let { from ->
+                val to = runs.maxOf { it.startedAtMs }
+                if (day(from) == day(to)) day(from) else "${day(from)}~${day(to)}"
+            }
+            val msg = when {
+                failed > 0 -> "${runs.size - failed}개를 보냈고 ${failed}개는 보내지 못했어요"
+                range == null -> "보낼 기록이 없어요"
+                else -> "기록 ${runs.size}개를 삼성 헬스로 보냈어요\n삼성 헬스에서 $range 날짜에 표시돼요"
+            }
+            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
         }
     }
 
@@ -210,6 +231,27 @@ fun RunScreen(onOpenRun: (String) -> Unit, onOpenAllRoutes: () -> Unit, onOpenSh
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item { Spacer(Modifier.height(8.dp)) }
+        if (!active && samsungLinked) {
+            item {
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("오늘 걸음 수 · 삼성 헬스", style = Eyebrow, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(samsungSteps?.let { "%,d걸음".format(it) } ?: "권한이 필요해요", style = MaterialTheme.typography.titleLarge)
+                            samsungKcal?.let { Text("활동 칼로리 %,dkcal".format(it.toInt()), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        }
+                        if (samsungSteps == null || samsungKcal == null) androidx.compose.material3.TextButton(onClick = {
+                            scope.launch {
+                                val activity = context as? android.app.Activity ?: return@launch
+                                SamsungHealthSync.request(activity)
+                                samsungSteps = SamsungHealthSync.todaySteps(context)
+                                samsungKcal = SamsungHealthSync.todayActiveKcal(context)
+                            }
+                        }) { Text("허용") }
+                    }
+                }
+            }
+        }
         if (!active && today != null) {
             item {
                 Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {

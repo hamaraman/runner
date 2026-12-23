@@ -25,6 +25,31 @@ import java.time.Instant
 object SamsungHealthSync {
     private const val SHEALTH = "com.sec.android.app.shealth"
     private val permissions = setOf(Permission.of(DataTypes.EXERCISE, AccessType.WRITE))
+    private val stepsPermission = Permission.of(DataTypes.STEPS, AccessType.READ)
+
+    /** 삼성 헬스의 오늘 걸음 수 (폰·워치 합계). 권한이 없거나 실패하면 null. */
+    suspend fun todaySteps(context: Context): Long? = if (!available(context)) null else runCatching {
+        val store = HealthDataService.getStore(context)
+        if (stepsPermission !in store.getGrantedPermissions(setOf(stepsPermission))) return null
+        val start = java.time.LocalDate.now().atStartOfDay()
+        val request = DataType.StepsType.TOTAL.requestBuilder
+            .setLocalTimeFilter(com.samsung.android.sdk.health.data.request.LocalTimeFilter.of(start, start.plusDays(1)))
+            .build()
+        store.aggregateData(request).dataList.firstOrNull()?.value ?: 0L
+    }.onFailure { Log.w("SamsungHealth", "steps read failed", it) }.getOrNull()
+
+    private val summaryPermission = Permission.of(DataTypes.ACTIVITY_SUMMARY, AccessType.READ)
+
+    /** 삼성 헬스의 오늘 활동 칼로리(kcal). 권한이 없거나 실패하면 null. */
+    suspend fun todayActiveKcal(context: Context): Float? = if (!available(context)) null else runCatching {
+        val store = HealthDataService.getStore(context)
+        if (summaryPermission !in store.getGrantedPermissions(setOf(summaryPermission))) return null
+        val start = java.time.LocalDate.now().atStartOfDay()
+        val request = DataType.ActivitySummaryType.TOTAL_ACTIVE_CALORIES_BURNED.requestBuilder
+            .setLocalTimeFilter(com.samsung.android.sdk.health.data.request.LocalTimeFilter.of(start, start.plusDays(1)))
+            .build()
+        store.aggregateData(request).dataList.firstOrNull()?.value ?: 0f
+    }.onFailure { Log.w("SamsungHealth", "calories read failed", it) }.getOrNull()
 
     /** SDK가 Android 10+만 지원하고, 삼성 헬스가 깔려 있어야 한다. */
     fun available(context: Context) = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
@@ -37,8 +62,16 @@ object SamsungHealthSync {
     /** 삼성 헬스 권한 창을 띄운다. 이미 있으면 바로 true. */
     suspend fun request(activity: Activity): Boolean = runCatching {
         val store = HealthDataService.getStore(activity)
-        store.getGrantedPermissions(permissions).containsAll(permissions) ||
-            store.requestPermissions(permissions, activity).containsAll(permissions)
+        // 아직 승인되지 않은 선택 권한 때문에 전체 요청이 거절(2003)되지 않도록 단계적으로 요청한다
+        for (set in listOf(permissions + stepsPermission + summaryPermission, permissions + stepsPermission, permissions)) {
+            val result = runCatching {
+                store.getGrantedPermissions(set).containsAll(set) ||
+                    store.requestPermissions(set, activity).containsAll(permissions)
+            }
+            if (result.isSuccess) return@runCatching result.getOrDefault(false)
+            Log.w("SamsungHealth", "permission request failed for $set", result.exceptionOrNull())
+        }
+        false
     }.onFailure { Log.w("SamsungHealth", "permission failed", it) }.getOrDefault(false)
 
     /** 권한이 있으면 보내고 실패한 건수를 돌려준다. 같은 run.id는 지우고 다시 써서 중복되지 않는다. */
@@ -58,6 +91,12 @@ object SamsungHealthSync {
                 .setExerciseType(DataType.ExerciseType.PredefinedExerciseType.RUNNING)
                 .setDistance(run.distanceM.toFloat())
                 .setCalories(run.kcal(weightKg).toFloat())
+                .apply {
+                    if (run.steps > 0) {
+                        setCount(run.steps).setCountType(DataType.ExerciseType.CountType.STRIDE)
+                        if (run.durationSec > 0) setMeanCadence(run.steps * 60f / run.durationSec)
+                    }
+                }
                 .apply { if (route.isNotEmpty()) setRoute(route) }
                 .apply { if (run.memo.isNotBlank()) setComment(run.memo) }
                 .build()
@@ -67,8 +106,8 @@ object SamsungHealthSync {
                 .addFieldData(DataType.ExerciseType.EXERCISE_TYPE, DataType.ExerciseType.PredefinedExerciseType.RUNNING)
                 .addFieldData(DataType.ExerciseType.SESSIONS, listOf(session))
                 .build()
+            runCatching { remove(context, run.id) } // 다시 보내기 때 중복 방지 (없으면 무시)
             runCatching {
-                remove(context, run.id) // 다시 보내기 때 중복 방지
                 store.insertData(DataTypes.EXERCISE.insertDataRequestBuilder.addData(point).build())
             }.onFailure {
                 Log.w("SamsungHealth", "insert failed for run ${run.id}", it)

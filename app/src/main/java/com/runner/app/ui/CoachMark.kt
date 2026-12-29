@@ -82,7 +82,7 @@ private val coachStepsByPage: Map<Int, List<CoachStep>> = mapOf(
         CoachStep("coach_shoe", "오늘 신을 러닝화를 여기서 골라요"),
         CoachStep(
             "coach_tabs",
-            if (com.runner.app.BuildConfig.HAS_MAP) "훈련표 · 러닝화 관리 · 대회 일정은 아래 탭에서 확인해요" else "훈련표 · 러닝화 관리는 아래 탭에서 확인해요",
+            if (com.runner.app.BuildConfig.HAS_MAP) "훈련표 · 러닝화 관리 · 대회 일정 · 연동/백업 설정은 아래 탭에서 확인해요" else "훈련표 · 러닝화 관리 · 연동/백업 설정은 아래 탭에서 확인해요",
         ),
     ),
     1 to listOf(

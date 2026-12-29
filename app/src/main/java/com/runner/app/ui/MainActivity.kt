@@ -15,6 +15,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Settings
+import com.runner.app.ui.settings.SettingsScreen
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -117,6 +119,7 @@ private val tabs = listOfNotNull(
     Tab("plan", "훈련") { Icons.Filled.CalendarMonth },
     Tab("shoes", "러닝화") { ImageVector.vectorResource(R.drawable.ic_shoe) },
     Tab("race", "대회") { Icons.Filled.EmojiEvents }.takeIf { com.runner.app.BuildConfig.HAS_MAP },
+    Tab("settings", "설정") { Icons.Filled.Settings },
 )
 
 @Composable
@@ -140,7 +143,7 @@ private fun RunnerNav(adsReady: Boolean, onPrivacyOptions: (() -> Unit)?) {
     // 탭을 처음 열 때마다 그 탭의 코치마크를 한 번씩 보여준다
     var coachMarkPage by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(pager.currentPage) {
-        coachMarkPage = pager.currentPage.takeIf { !context.coachMarkDone(it) }
+        coachMarkPage = pager.currentPage.takeIf { tabs[it].route != "settings" && !context.coachMarkDone(it) }
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -169,11 +172,12 @@ private fun RunnerNav(adsReady: Boolean, onPrivacyOptions: (() -> Unit)?) {
                     HorizontalPager(pager, userScrollEnabled = false, beyondViewportPageCount = tabs.size - 1, key = { it }) { page ->
                         // NativeAd 하나는 뷰 하나에만 붙일 수 있어서 지금 보이는 탭에만 넘긴다. 위치는 탭마다 정한다
                         val pageAd = ad?.takeIf { pager.currentPage == page }
-                        when (page) {
-                            0 -> RunScreen(onOpenRun = { id -> nav.navigate("run/$id") }, onOpenAllRoutes = { nav.navigate("routes") }, onOpenShoes = { goTab(2) }, onPrivacyOptions = onPrivacyOptions, ad = pageAd)
+                        when (tabs[page].route) {
+                            "run" -> RunScreen(onOpenRun = { id -> nav.navigate("run/$id") }, onOpenAllRoutes = { nav.navigate("routes") }, onOpenShoes = { goTab(2) }, visible = pager.currentPage == page, ad = pageAd)
                             // 대회에서 '훈련표 만들기'를 누를 때마다 새 폼으로 열리게 요청 번호로 키를 준다
-                            1 -> key(planRequest) { PlanScreen(raceId = planRequest?.second, ad = pageAd) }
-                            2 -> ShoesScreen(pageAd)
+                            "plan" -> key(planRequest) { PlanScreen(raceId = planRequest?.second, ad = pageAd) }
+                            "shoes" -> ShoesScreen(pageAd)
+                            "settings" -> SettingsScreen(onPrivacyOptions = onPrivacyOptions, ad = pageAd)
                             else -> RaceScreen(ad = pageAd, onMakePlan = { raceId ->
                                 planRequest = (planRequest?.first ?: 0) + 1 to raceId
                                 goTab(1)

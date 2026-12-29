@@ -108,9 +108,23 @@ object WorkoutColors {
         Color(if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) dark else light)
 }
 
+enum class ThemeMode(val label: String) {
+    SYSTEM("시스템 설정"),
+    LIGHT("라이트"),
+    DARK("다크");
+
+    companion object {
+        fun fromName(name: String): ThemeMode = entries.firstOrNull { it.name == name } ?: SYSTEM
+    }
+}
+
 @Composable
-fun RunnerTheme(dynamicColor: Boolean = false, content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+fun RunnerTheme(themeMode: ThemeMode = ThemeMode.SYSTEM, dynamicColor: Boolean = false, content: @Composable () -> Unit) {
+    val dark = when (themeMode) {
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    }
     val colors = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val ctx = LocalContext.current

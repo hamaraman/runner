@@ -1,9 +1,13 @@
 package com.runner.app.ui
 
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.layout.Box
@@ -59,6 +63,7 @@ import com.runner.app.ui.run.RunDetailScreen
 import com.runner.app.ui.run.RunScreen
 import com.runner.app.ui.run.ShoesScreen
 import com.runner.app.ui.theme.RunnerTheme
+import com.runner.app.ui.theme.ThemeMode
 
 class MainActivity : ComponentActivity() {
     private val adsReady = mutableStateOf(false)
@@ -68,7 +73,18 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            RunnerTheme {
+            val themeName by (application as RunnerApp).container.themeMode.state.collectAsStateWithLifecycle()
+            val themeMode = ThemeMode.fromName(themeName)
+            val isDark = when (themeMode) {
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
+            LaunchedEffect(isDark) {
+                val style = if (isDark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+            }
+            RunnerTheme(themeMode = themeMode) {
                 CrashReport()
                 UpdateCheck()
                 ReviewPrompt()

@@ -18,8 +18,8 @@ android {
         applicationId = "io.github.hamaraman.runner"
         minSdk = 26
         targetSdk = 36
-        versionCode = 41
-        versionName = "1.0.7"
+        versionCode = 42
+        versionName = "1.0.8"
         resValue("string", "admob_native_id", "ca-app-pub-3940256099942544/2247696110")
     }
 

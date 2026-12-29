@@ -7,7 +7,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.RadioButton
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.runner.app.ui.theme.ThemeMode
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -49,6 +55,9 @@ fun SettingsScreen(onPrivacyOptions: (() -> Unit)?, ad: com.google.android.gms.a
     val container = rememberContainer()
     val scope = rememberCoroutineScope()
     var showCoachSettings by remember { mutableStateOf(false) }
+    var showThemeDialog by remember { mutableStateOf(false) }
+    val themeName by container.themeMode.state.collectAsStateWithLifecycle()
+    val themeMode = ThemeMode.fromName(themeName)
     var restoreUri by remember { mutableStateOf<Uri?>(null) }
 
     // 전체 백업: 시스템 저장 창으로 zip을 내보내고, 고른 zip으로 통째로 되돌린다
@@ -111,6 +120,9 @@ fun SettingsScreen(onPrivacyOptions: (() -> Unit)?, ad: com.google.android.gms.a
         SettingsGroup("러닝") {
             SettingsItem("코칭 설정", "음성 코칭 · 인터벌 신호 · 체중 · 보폭") { showCoachSettings = true }
         }
+        SettingsGroup("화면") {
+            SettingsItem("테마", themeMode.label) { showThemeDialog = true }
+        }
         if (healthAvailable || samsungAvailable) SettingsGroup("연동") {
             if (healthAvailable) SettingsItem(
                 "Health Connect",
@@ -132,6 +144,31 @@ fun SettingsScreen(onPrivacyOptions: (() -> Unit)?, ad: com.google.android.gms.a
         }
         if (ad != null) NativeAdCard(ad)
         Spacer(Modifier.height(16.dp))
+    }
+
+    if (showThemeDialog) {
+        AlertDialog(
+            onDismissRequest = { showThemeDialog = false },
+            title = { Text("테마") },
+            text = {
+                Column {
+                    ThemeMode.entries.forEach { mode ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable {
+                                container.themeMode.update { mode.name }
+                                showThemeDialog = false
+                            }.padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = mode == themeMode, onClick = null)
+                            Spacer(Modifier.width(12.dp))
+                            Text(mode.label, style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showThemeDialog = false }) { Text("닫기") } },
+        )
     }
 
     if (showCoachSettings) {

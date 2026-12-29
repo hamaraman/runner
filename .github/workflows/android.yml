@@ -125,7 +125,7 @@ jobs:
             --notes "${changes}안드로이드 8.0 이상 폰에서 APK를 받아 설치하세요 (출처를 알 수 없는 앱 허용 필요). 피드백은 https://github.com/$GITHUB_REPOSITORY/issues 에 남겨주세요." \
             --generate-notes
 
-  # Play 비공개 테스트(alpha) 트랙에 초안으로 올린다. 출시 버튼은 Play Console에서 직접. 시크릿이 없으면 건너뛴다.
+  # Play 프로덕션(정식 출시) 트랙에 초안으로 올린다. 출시 버튼은 Play Console에서 직접. 시크릿이 없으면 건너뛴다.
   play:
     needs: build
     if: startsWith(github.ref, 'refs/tags/v')
@@ -148,7 +148,7 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: io.github.hamaraman.runner
           releaseFiles: bundle/fullRelease/app-full-release.aab
-          tracks: internal
+          tracks: production
           status: draft
 
       # 지도 없는 앱. Play Console에서 앱을 만들고 첫 번들을 손으로 올린 뒤, 저장소 변수 PLAY_NOMAP=true 로 켠다.

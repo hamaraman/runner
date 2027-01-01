@@ -94,8 +94,8 @@ fun RunDetailScreen(id: String, onBack: () -> Unit) {
                             ),
                         )
                     }) { Icon(Icons.Filled.Share, "공유") }
-                    // 지도 없는 앱: 걸음 수로 잰 거리를 실제 거리로 고치고 보폭을 보정한다
-                    if (!com.runner.app.BuildConfig.HAS_MAP) {
+                    // 군인 모드 / 지도 없는 앱(또는 GPS 경로 없는 기록): 걸음 수로 잰 거리를 실제 거리로 고치고 보폭을 보정한다
+                    if (container.isMilitary || run.points.isEmpty()) {
                         IconButton(onClick = { editDistance = true }) { Icon(Icons.Filled.Edit, "거리 수정") }
                     }
                     IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Filled.Delete, "삭제") }

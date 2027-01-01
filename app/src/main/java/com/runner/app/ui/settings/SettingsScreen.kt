@@ -24,6 +24,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -37,8 +38,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.health.connect.client.PermissionController
+import com.runner.app.BuildConfig
 import com.runner.app.data.HealthSync
 import com.runner.app.data.SamsungHealthSync
+import com.runner.app.tracking.TrackingState
+import com.runner.app.tracking.TrackingStatus
 import com.runner.app.ui.SectionTitle
 import com.runner.app.ui.NativeAdCard
 import com.runner.app.ui.rememberContainer
@@ -58,6 +62,8 @@ fun SettingsScreen(onPrivacyOptions: (() -> Unit)?, ad: com.google.android.gms.a
     var showThemeDialog by remember { mutableStateOf(false) }
     val themeName by container.themeMode.state.collectAsStateWithLifecycle()
     val themeMode = ThemeMode.fromName(themeName)
+    val militaryMode by container.militaryMode.state.collectAsStateWithLifecycle()
+    val tracking by TrackingState.state.collectAsStateWithLifecycle()
     var restoreUri by remember { mutableStateOf<Uri?>(null) }
 
     // 전체 백업: 시스템 저장 창으로 zip을 내보내고, 고른 zip으로 통째로 되돌린다
@@ -119,6 +125,38 @@ fun SettingsScreen(onPrivacyOptions: (() -> Unit)?, ad: com.google.android.gms.a
         Spacer(Modifier.height(8.dp))
         SettingsGroup("러닝") {
             SettingsItem("코칭 설정", "음성 코칭 · 인터벌 신호 · 체중 · 보폭") { showCoachSettings = true }
+            if (BuildConfig.HAS_MAP) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            if (tracking.status != TrackingStatus.IDLE) {
+                                Toast.makeText(context, "러닝 중에는 모드를 바꿀 수 없어요", Toast.LENGTH_SHORT).show()
+                            } else {
+                                container.militaryMode.update { !it }
+                            }
+                        }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("군인 모드", style = MaterialTheme.typography.titleMedium)
+                        Text("GPS·지도 없이 걸음 센서로 기록 · 체력검정 3km 훈련", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Switch(
+                        checked = militaryMode,
+                        onCheckedChange = { checked ->
+                            if (tracking.status != TrackingStatus.IDLE) {
+                                Toast.makeText(context, "러닝 중에는 모드를 바꿀 수 없어요", Toast.LENGTH_SHORT).show()
+                            } else {
+                                container.militaryMode.update { checked }
+                            }
+                        },
+                    )
+                }
+            }
         }
         SettingsGroup("화면") {
             SettingsItem("테마", themeMode.label) { showThemeDialog = true }

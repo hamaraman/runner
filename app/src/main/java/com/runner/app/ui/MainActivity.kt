@@ -129,12 +129,12 @@ class MainActivity : ComponentActivity() {
 
 private data class Tab(val route: String, val label: String, val icon: @Composable () -> ImageVector)
 
-// 지도 없는 앱(군 복무자용)은 대회 탭이 없다. 훈련은 체력검정 3km 위주
-private val tabs = listOfNotNull(
+// 군인 모드(또는 지도 없는 앱)는 대회 탭이 없다. 훈련은 체력검정 3km 위주
+private fun buildTabs(military: Boolean) = listOfNotNull(
     Tab("run", "러닝") { Icons.AutoMirrored.Filled.DirectionsRun },
     Tab("plan", "훈련") { Icons.Filled.CalendarMonth },
     Tab("shoes", "러닝화") { ImageVector.vectorResource(R.drawable.ic_shoe) },
-    Tab("race", "대회") { Icons.Filled.EmojiEvents }.takeIf { com.runner.app.BuildConfig.HAS_MAP },
+    Tab("race", "대회") { Icons.Filled.EmojiEvents }.takeIf { !military },
     Tab("settings", "설정") { Icons.Filled.Settings },
 )
 
@@ -143,12 +143,20 @@ private fun RunnerNav(adsReady: Boolean, onPrivacyOptions: (() -> Unit)?) {
     // 플립 커버 화면 같은 작은 창에선 탭·광고 없이 러닝 화면만 띄운다 (가로로 눕힌 폰은 폭이 넓어서 제외)
     val config = LocalConfiguration.current
     if (config.screenWidthDp < 400 && config.screenHeightDp < 480) return CoverRunScreen()
+    val container = rememberContainer()
+    val militaryPref by container.militaryMode.state.collectAsStateWithLifecycle()
+    val military = !com.runner.app.BuildConfig.HAS_MAP || militaryPref
+    val tabs = remember(military) { buildTabs(military) }
     val nav = rememberNavController()
     val ad = if (adsReady) rememberNativeAd() else null
     // 탭 화면은 Pager에 계속 살려둔다. 탭마다 화면을 새로 만들면 첫 프레임이 길어 전환이 끊긴다.
     val pager = rememberPagerState { tabs.size }
     val scope = rememberCoroutineScope()
     var planRequest by remember { mutableStateOf<Pair<Int, String>?>(null) }
+    LaunchedEffect(tabs.size) {
+        // 설정 탭에서 군인 모드를 토글하면 탭 개수가 바뀌므로 설정 탭(마지막 탭)에 머무르도록 맞춘다
+        if (pager.currentPage >= tabs.size) pager.scrollToPage(tabs.lastIndex)
+    }
     fun goTab(page: Int) {
         nav.popBackStack("main", inclusive = false)
         scope.launch { pager.scrollToPage(page) }
@@ -158,8 +166,9 @@ private fun RunnerNav(adsReady: Boolean, onPrivacyOptions: (() -> Unit)?) {
     val context = LocalContext.current
     // 탭을 처음 열 때마다 그 탭의 코치마크를 한 번씩 보여준다
     var coachMarkPage by remember { mutableStateOf<Int?>(null) }
-    LaunchedEffect(pager.currentPage) {
-        coachMarkPage = pager.currentPage.takeIf { tabs[it].route != "settings" && !context.coachMarkDone(it) }
+    LaunchedEffect(pager.currentPage, tabs.size) {
+        val current = tabs.getOrNull(pager.currentPage)
+        coachMarkPage = pager.currentPage.takeIf { current != null && current.route != "settings" && !context.coachMarkDone(it) }
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -185,10 +194,10 @@ private fun RunnerNav(adsReady: Boolean, onPrivacyOptions: (() -> Unit)?) {
                 exitTransition = { ExitTransition.None },
             ) {
                 composable("main") {
-                    HorizontalPager(pager, userScrollEnabled = false, beyondViewportPageCount = tabs.size - 1, key = { it }) { page ->
+                    HorizontalPager(pager, userScrollEnabled = false, beyondViewportPageCount = tabs.size - 1, key = { tabs.getOrNull(it)?.route ?: it }) { page ->
                         // NativeAd 하나는 뷰 하나에만 붙일 수 있어서 지금 보이는 탭에만 넘긴다. 위치는 탭마다 정한다
                         val pageAd = ad?.takeIf { pager.currentPage == page }
-                        when (tabs[page].route) {
+                        when (tabs.getOrNull(page)?.route) {
                             "run" -> RunScreen(onOpenRun = { id -> nav.navigate("run/$id") }, onOpenAllRoutes = { nav.navigate("routes") }, onOpenShoes = { goTab(2) }, visible = pager.currentPage == page, ad = pageAd)
                             // 대회에서 '훈련표 만들기'를 누를 때마다 새 폼으로 열리게 요청 번호로 키를 준다
                             "plan" -> key(planRequest) { PlanScreen(raceId = planRequest?.second, ad = pageAd) }
@@ -208,7 +217,7 @@ private fun RunnerNav(adsReady: Boolean, onPrivacyOptions: (() -> Unit)?) {
             }
         }
         coachMarkPage?.let { page ->
-            CoachMarkOverlay(page = page, onFinished = { coachMarkPage = null })
+            CoachMarkOverlay(page = page, military = military, onFinished = { coachMarkPage = null })
         }
     }
 }

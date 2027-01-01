@@ -88,7 +88,8 @@ class RunTrackingService : Service() {
     private var guide: GuideTracker? = null
     private var guideDay = 0L
 
-    // 지도 없는 앱(nomap): GPS 대신 걸음 센서로 거리를 잰다. 거리 = 걸음 × 보폭
+    // 지도 없는 앱(nomap) 또는 군인 모드: GPS 대신 걸음 센서로 거리를 잰다. 거리 = 걸음 × 보폭
+    private var useMap = BuildConfig.HAS_MAP
     private lateinit var sensorManager: SensorManager
     private var stepSensor: Sensor? = null
     private var lastStepCount: Float? = null
@@ -142,6 +143,7 @@ class RunTrackingService : Service() {
         lastAccepted = null
         segmentStartedAt = SystemClock.elapsedRealtime()
 
+        useMap = !container.isMilitary
         settings = container.coach.value
         stride = settings.strideM
         stepPace.reset()
@@ -159,7 +161,7 @@ class RunTrackingService : Service() {
         TrackingState.mutable.value = TrackingSnapshot(
             status = TrackingStatus.RUNNING,
             startedAtMs = System.currentTimeMillis(),
-            waitingForGps = BuildConfig.HAS_MAP,
+            waitingForGps = useMap,
             targetPace = target,
         )
         say(if (guide != null) "훈련을 시작합니다." else VoiceText.start(target))
@@ -258,7 +260,7 @@ class RunTrackingService : Service() {
 
     @SuppressLint("MissingPermission") // 권한은 UI에서 시작 전에 확인한다
     private fun requestUpdates() {
-        if (!BuildConfig.HAS_MAP) {
+        if (!useMap) {
             lastStepCount = null // 일시정지 동안 걸은 걸음은 세지 않는다
             lastStepAt = SystemClock.elapsedRealtime()
             // 걸음 센서가 없는 폰이면 시간만 기록되고, 거리는 기록 상세에서 직접 입력한다
@@ -321,7 +323,7 @@ class RunTrackingService : Service() {
 
     /** 걸음이 10초 넘게 없으면 자동 일시정지 (지도 없는 앱). 다음 걸음에서 다시 출발한다(onSteps). */
     private fun checkStepAutoPause() {
-        if (BuildConfig.HAS_MAP || !settings.autoPause || stepSensor == null) return
+        if (useMap || !settings.autoPause || stepSensor == null) return
         val snap = TrackingState.state.value
         if (snap.autoPaused || SystemClock.elapsedRealtime() - lastStepAt < 10_000) return
         accumulatedMs += (lastStepAt - segmentStartedAt).coerceAtLeast(0)
@@ -376,7 +378,7 @@ class RunTrackingService : Service() {
                 val snap = TrackingState.state.value
                 val current = when {
                     snap.autoPaused -> null
-                    BuildConfig.HAS_MAP -> Geo.recentPaceSec(snap.points)
+                    useMap -> Geo.recentPaceSec(snap.points)
                     else -> stepPace.recentPaceSec()
                 }
                 TrackingState.mutable.update { it.copy(elapsedSec = elapsedMs / 1000, currentPaceSec = current) }
@@ -454,9 +456,9 @@ class RunTrackingService : Service() {
 
     private fun goForeground() {
         val type = when {
-            BuildConfig.HAS_MAP && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
-            // 지도 없는 앱은 위치 권한이 없어 location 타입을 못 쓴다. 걸음 센서는 health 타입
-            !BuildConfig.HAS_MAP && Build.VERSION.SDK_INT >= 34 -> ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH
+            useMap && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+            // 군인 모드 / 지도 없는 앱은 위치 권한을 쓰지 않고 걸음 센서(health) 타입으로 동작한다
+            !useMap && Build.VERSION.SDK_INT >= 34 -> ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH
             else -> 0
         }
         ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(), type)

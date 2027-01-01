@@ -54,6 +54,9 @@ class AppContainer(context: Context) {
     val weeklyGoalKm = JsonStore(File(dir, "goal.json"), Double.serializer(), 0.0, scope)
     /** 앱 테마(SYSTEM / LIGHT / DARK). */
     val themeMode = JsonStore(File(dir, "theme.json"), String.serializer(), "SYSTEM", scope)
+    /** 군인 모드(GPS·지도 없이 걸음 센서로 기록, 체력검정 3km 훈련). */
+    val militaryMode = JsonStore(File(dir, "military.json"), Boolean.serializer(), !com.runner.app.BuildConfig.HAS_MAP, scope)
+    val isMilitary: Boolean get() = !com.runner.app.BuildConfig.HAS_MAP || militaryMode.value
     /** 방금 저장한 러닝 id. 러닝 화면이 신은 러닝화를 확인받고 비운다. 저장하지 않는다. */
     val justSaved = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
     /** 진행 중인 러닝의 임시 저장본. 앱이 강제 종료돼도 다음 실행 때 살릴 수 있게 한다. */

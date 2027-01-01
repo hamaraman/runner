@@ -117,8 +117,9 @@ private fun PlanForm(raceId: String?, hasExisting: Boolean, ad: NativeAd?, onCan
     val container = rememberContainer()
     val race = remember(raceId) { container.races.value.firstOrNull { it.id == raceId } }
 
-    // 지도 없는 앱(군 복무자용): 체력검정 3km가 기본. 대회 대신 '체력검정 날짜'
-    val military = !com.runner.app.BuildConfig.HAS_MAP
+    // 군인 모드 / 지도 없는 앱: 체력검정 3km가 기본. 대회 대신 '체력검정 날짜'
+    val militaryPref by container.militaryMode.state.collectAsStateWithLifecycle()
+    val military = !com.runner.app.BuildConfig.HAS_MAP || militaryPref
     val goals = if (military) listOf(RaceDistance.THREE_K, RaceDistance.FIVE_K, RaceDistance.TEN_K) else RaceDistance.entries - RaceDistance.THREE_K
     var goal by rememberSaveable { mutableStateOf(race?.distance ?: if (military) RaceDistance.THREE_K else RaceDistance.TEN_K) }
     var grade by rememberSaveable { mutableStateOf(if (military) 1 else -1) } // FitnessTest.grades 인덱스. -1 = 없음
@@ -241,7 +242,9 @@ private fun PlanView(plan: TrainingPlan, ad: NativeAd?, onNewPlan: () -> Unit) {
             val raceDate = epochDay(plan.raceDateEpochDay)
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                 Column(Modifier.padding(20.dp).fillMaxWidth()) {
-                    Text(if (com.runner.app.BuildConfig.HAS_MAP) "목표 대회" else "목표", style = Eyebrow, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val militaryPref by rememberContainer().militaryMode.state.collectAsStateWithLifecycle()
+                    val isMilitary = !com.runner.app.BuildConfig.HAS_MAP || militaryPref
+                    Text(if (isMilitary) "목표" else "목표 대회", style = Eyebrow, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(verticalAlignment = Alignment.Bottom) {
                         Column(Modifier.weight(1f)) {
                             Text(plan.raceName.ifBlank { "${plan.goal.label} 대회" }, style = MaterialTheme.typography.titleLarge)
@@ -272,7 +275,7 @@ private fun PlanView(plan: TrainingPlan, ad: NativeAd?, onNewPlan: () -> Unit) {
                         Text("목표 페이스 (추정, /km)", style = Eyebrow, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ZoneTile(if (com.runner.app.BuildConfig.HAS_MAP) "대회" else "목표", Pace.format(z.race.toDouble()), WorkoutType.RACE, Modifier.weight(1f))
+                            ZoneTile(if (isMilitary) "목표" else "대회", Pace.format(z.race.toDouble()), WorkoutType.RACE, Modifier.weight(1f))
                             ZoneTile("이지", Pace.formatRange(z.easy), WorkoutType.EASY, Modifier.weight(1f))
                         }
                         Spacer(Modifier.height(8.dp))

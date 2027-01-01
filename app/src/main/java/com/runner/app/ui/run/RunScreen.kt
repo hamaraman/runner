@@ -126,13 +126,15 @@ fun RunScreen(onOpenRun: (String) -> Unit, onOpenAllRoutes: () -> Unit, onOpenSh
         }
     }
 
+    val militaryPref by container.militaryMode.state.collectAsStateWithLifecycle()
+    val useMap = BuildConfig.HAS_MAP && !militaryPref
     // 권한 요청을 거쳐도 훈련 모드로 시작하도록 기억해 둔다
     var pendingGuidedDay by rememberSaveable { mutableStateOf<Long?>(null) }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         val guidedDay = pendingGuidedDay.also { pendingGuidedDay = null }
         when {
-            // 지도 없는 앱: 걸음 센서 권한(신체 활동). 거절돼도 시간은 기록되고 거리는 나중에 입력할 수 있다
-            !BuildConfig.HAS_MAP -> {
+            // 군인 모드 / 지도 없는 앱: 걸음 센서 권한(신체 활동). 거절돼도 시간은 기록되고 거리는 나중에 입력할 수 있다
+            !useMap -> {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && result[Manifest.permission.ACTIVITY_RECOGNITION] != true) {
                     Toast.makeText(context, "'신체 활동' 권한이 없으면 거리가 자동으로 기록되지 않아요. 끝난 뒤 기록에서 거리를 입력해 주세요", Toast.LENGTH_LONG).show()
                 }
@@ -148,8 +150,8 @@ fun RunScreen(onOpenRun: (String) -> Unit, onOpenAllRoutes: () -> Unit, onOpenSh
     }
 
     fun startRun(guidedDay: Long? = null) {
-        // 지도 없는 앱은 위치 대신 걸음 센서(신체 활동, Android 10+) 권한
-        val sensorPermission = if (BuildConfig.HAS_MAP) Manifest.permission.ACCESS_FINE_LOCATION
+        // 군인 모드 / 지도 없는 앱은 위치 대신 걸음 센서(신체 활동, Android 10+) 권한
+        val sensorPermission = if (useMap) Manifest.permission.ACCESS_FINE_LOCATION
             else Manifest.permission.ACTIVITY_RECOGNITION.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q }
         val hasLocation = sensorPermission == null ||
             ContextCompat.checkSelfPermission(context, sensorPermission) == PackageManager.PERMISSION_GRANTED
@@ -160,7 +162,7 @@ fun RunScreen(onOpenRun: (String) -> Unit, onOpenAllRoutes: () -> Unit, onOpenSh
         } else {
             pendingGuidedDay = guidedDay
             val perms = buildList {
-                if (BuildConfig.HAS_MAP) {
+                if (useMap) {
                     add(Manifest.permission.ACCESS_FINE_LOCATION)
                     add(Manifest.permission.ACCESS_COARSE_LOCATION)
                 } else {
@@ -232,8 +234,8 @@ fun RunScreen(onOpenRun: (String) -> Unit, onOpenAllRoutes: () -> Unit, onOpenSh
         }
         item {
             val heroColor = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer
-            // 지도 없는 앱은 러닝 중 지도 자리가 비므로 카드가 화면을 채우고 숫자를 가운데 크게 보여준다
-            val fullScreen = active && !BuildConfig.HAS_MAP
+            // 군인 모드 / 지도 없는 앱은 러닝 중 지도 자리가 비므로 카드가 화면을 채우고 숫자를 가운데 크게 보여준다
+            val fullScreen = active && !useMap
             Card(
                 Modifier.fillMaxWidth().then(if (fullScreen) Modifier.fillParentMaxHeight(0.95f) else Modifier),
                 colors = CardDefaults.cardColors(containerColor = heroColor),
@@ -284,7 +286,7 @@ fun RunScreen(onOpenRun: (String) -> Unit, onOpenAllRoutes: () -> Unit, onOpenSh
                         Spacer(Modifier.height(8.dp))
                         Text("GPS 신호를 찾는 중… 하늘이 트인 곳에서 더 빨라요", style = MaterialTheme.typography.bodySmall)
                     }
-                    if (active) {
+                    if (active && useMap) {
                         RouteMap(tracking.points, Modifier.padding(top = 16.dp).fillMaxWidth().height(260.dp), follow = true)
                     }
                     Spacer(Modifier.height(16.dp))
@@ -320,7 +322,7 @@ fun RunScreen(onOpenRun: (String) -> Unit, onOpenAllRoutes: () -> Unit, onOpenSh
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     SectionTitle("기록")
-                    if (BuildConfig.HAS_MAP && runs.any { it.points.size > 1 }) TextButton(onClick = onOpenAllRoutes) { Text("전체 경로 지도") }
+                    if (useMap && runs.any { it.points.size > 1 }) TextButton(onClick = onOpenAllRoutes) { Text("전체 경로 지도") }
                 }
             }
             if (runs.isEmpty()) {

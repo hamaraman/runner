@@ -75,20 +75,20 @@ fun Modifier.coachMarkTarget(id: String): Modifier = onGloballyPositioned { coor
 private data class CoachStep(val targetId: String, val text: String)
 
 /** 탭(페이지 인덱스)마다 보여줄 코치마크 단계. 0=러닝, 1=훈련, 2=러닝화, 3=대회. */
-private val coachStepsByPage: Map<Int, List<CoachStep>> = mapOf(
+private fun coachStepsByPage(military: Boolean): Map<Int, List<CoachStep>> = mapOf(
     0 to listOf(
         CoachStep("coach_start", "여기를 눌러 러닝을 시작해요"),
         CoachStep("coach_coaching", "음성 코칭·인터벌 신호는 여기서 설정해요"),
         CoachStep("coach_shoe", "오늘 신을 러닝화를 여기서 골라요"),
         CoachStep(
             "coach_tabs",
-            if (com.runner.app.BuildConfig.HAS_MAP) "훈련표 · 러닝화 관리 · 대회 일정 · 연동/백업 설정은 아래 탭에서 확인해요" else "훈련표 · 러닝화 관리 · 연동/백업 설정은 아래 탭에서 확인해요",
+            if (!military) "훈련표 · 러닝화 관리 · 대회 일정 · 연동/백업 설정은 아래 탭에서 확인해요" else "훈련표 · 러닝화 관리 · 연동/백업 설정은 아래 탭에서 확인해요",
         ),
     ),
     1 to listOf(
         CoachStep(
             "coach_plan_create",
-            if (com.runner.app.BuildConfig.HAS_MAP) "목표 대회와 주간 거리를 정하면 훈련표를 자동으로 만들어줘요" else "체력검정 날짜와 목표 등급을 정하면 훈련표를 자동으로 만들어줘요",
+            if (!military) "목표 대회와 주간 거리를 정하면 훈련표를 자동으로 만들어줘요" else "체력검정 날짜와 목표 등급을 정하면 훈련표를 자동으로 만들어줘요",
         ),
     ),
     2 to listOf(
@@ -106,9 +106,9 @@ private fun Context.markCoachMarkDone(page: Int) = getSharedPreferences(PREFS_NA
 
 /** 처음 쓰는 사람에게 그 탭의 핵심 버튼을 가리키며 안내하는 코치마크. 탭마다 한 번씩만, 끝까지 보거나 건너뛰면 그 탭에서는 다시 뜨지 않는다. */
 @Composable
-fun CoachMarkOverlay(page: Int, onFinished: () -> Unit) {
+fun CoachMarkOverlay(page: Int, military: Boolean = !com.runner.app.BuildConfig.HAS_MAP, onFinished: () -> Unit) {
     val context = LocalContext.current
-    val coachSteps = coachStepsByPage[page] ?: return
+    val coachSteps = coachStepsByPage(military)[page] ?: return
     var step by remember(page) { mutableIntStateOf(0) }
     val target = CoachMarkTargets.bounds[coachSteps[step].targetId] ?: return
     // 대상이 바뀌면 스포트라이트도 바로 옮겨간다
